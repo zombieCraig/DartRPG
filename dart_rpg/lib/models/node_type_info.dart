@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'location.dart';
 
 /// A class to represent node type information with key and display name
@@ -59,11 +61,12 @@ class NodeTypeUtils {
     }
   }
   
+  static final Random _random = Random();
+
   /// Randomly selects a node type from the provided list
   static NodeTypeInfo? getRandomNodeType(List<NodeTypeInfo> nodeTypes) {
     if (nodeTypes.isEmpty) return null;
-    
-    final random = DateTime.now().millisecondsSinceEpoch % nodeTypes.length;
-    return nodeTypes[random];
+
+    return nodeTypes[_random.nextInt(nodeTypes.length)];
   }
 }

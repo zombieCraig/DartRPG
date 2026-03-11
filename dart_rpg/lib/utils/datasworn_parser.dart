@@ -189,13 +189,27 @@ class DataswornParser {
       });
     }
     
-    loggingService.debug('Finished parsing collection category with ${subcategories.length} subcategories', tag: 'DataswornParser');
-    
+    // Also process contents (direct oracle tables in this category)
+    List<OracleTable> tables = [];
+    if (categoryJson['contents'] != null) {
+      loggingService.debug('Found contents in collection category with ${categoryJson['contents'].length} items', tag: 'DataswornParser');
+
+      categoryJson['contents'].forEach((tableId, tableJson) {
+        if (tableJson['type'] == 'oracle_rollable') {
+          final table = OracleTable.fromDatasworn(tableJson, tableId);
+          tables.add(table);
+          loggingService.debug('Added table from contents: $tableId', tag: 'DataswornParser');
+        }
+      });
+    }
+
+    loggingService.debug('Finished parsing collection category with ${subcategories.length} subcategories and ${tables.length} tables', tag: 'DataswornParser');
+
     return OracleCategory(
       id: categoryId,
       name: name,
       description: description,
-      tables: [],
+      tables: tables,
       subcategories: subcategories,
     );
   }

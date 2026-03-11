@@ -201,7 +201,7 @@ class EditorToolbar extends StatelessWidget {
                 Tooltip(
                   message: 'Combat (Ctrl+B)',
                   child: IconButton(
-                    icon: const Icon(Icons.sports_martial_arts),
+                    icon: const Icon(Icons.gps_fixed, color: Colors.red),
                     onPressed: onCombatPressed,
                   ),
                 ),

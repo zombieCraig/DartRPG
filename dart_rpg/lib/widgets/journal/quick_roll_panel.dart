@@ -1072,7 +1072,7 @@ class _QuickRollPanelState extends State<QuickRollPanel> {
                     Icon(
                       _showCombatSection ? Icons.expand_more : Icons.chevron_right,
                       size: 16,
-                      color: Colors.grey[600],
+                      color: Colors.red[700],
                     ),
                     const SizedBox(width: 2),
                     Text(
@@ -1080,7 +1080,7 @@ class _QuickRollPanelState extends State<QuickRollPanel> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: Colors.grey[600],
+                        color: Colors.red[700],
                         letterSpacing: 0.5,
                       ),
                     ),

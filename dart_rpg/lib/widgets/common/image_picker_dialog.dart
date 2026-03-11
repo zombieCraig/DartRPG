@@ -98,7 +98,12 @@ class _ImagePickerDialogState extends State<ImagePickerDialog> with SingleTicker
   Future<void> _pickImage() async {
     try {
       final imagePicker = picker.ImagePicker();
-      final pickedFile = await imagePicker.pickImage(source: picker.ImageSource.gallery);
+      final pickedFile = await imagePicker.pickImage(
+        source: picker.ImageSource.gallery,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 85,
+      );
 
       if (pickedFile != null) {
         if (kIsWeb) {

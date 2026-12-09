@@ -38,12 +38,17 @@ Future<FileExportResult> saveTextFile({
   String dialogTitle = 'Save File',
   List<String>? allowedExtensions,
 }) async {
-  final path = await FilePicker.platform.saveFile(
+  final uri = await FilePicker.saveFile(
     dialogTitle: dialogTitle,
     fileName: sanitizeFileName(fileName),
-    type: allowedExtensions != null ? FileType.custom : FileType.any,
-    allowedExtensions: allowedExtensions,
     bytes: Uint8List.fromList(utf8.encode(content)),
+    mimeType: 'text/plain',
+    darwinOptions: DarwinOptions(saveExtensions: allowedExtensions),
+    windowsOptions: WindowsOptions(saveExtensions: allowedExtensions),
+    linuxOptions: LinuxOptions(saveExtensions: allowedExtensions),
   );
-  return FileExportResult(saved: kIsWeb || path != null, path: path);
+  final path = uri == null
+      ? null
+      : (uri.scheme == 'file' ? uri.toFilePath() : uri.toString());
+  return FileExportResult(saved: kIsWeb || uri != null, path: path);
 }

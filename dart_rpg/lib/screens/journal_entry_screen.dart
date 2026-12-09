@@ -20,6 +20,7 @@ import '../widgets/oracles/oracle_dialog.dart';
 import '../widgets/character/dialogs/character_edit_dialog.dart';
 import 'quests_screen.dart';
 import '../widgets/common/app_snackbar.dart';
+import '../widgets/journal/journal_insert_target.dart';
 
 // Custom intents for keyboard shortcuts
 class QuestsIntent extends Intent {
@@ -82,11 +83,28 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
   
   // Autocomplete system
   late AutocompleteSystem _autocompleteSystem;
+
+  // Lets dialogs opened from links (outside this widget tree) add to this entry.
+  late final JournalInsertTarget _insertTarget = JournalInsertTarget(
+    insertText: _insertTextAtCursor,
+    addOracleRoll: addOracleRoll,
+    isActive: () => mounted && _isEditing,
+  );
+
+  /// Inserts text at the cursor and schedules an autosave.
+  void _insertTextAtCursor(String text) {
+    JournalEntryEditor.insertTextAtCursor(_editorController, text);
+    setState(() {
+      _content = _editorController.text;
+    });
+    _startAutoSaveTimer();
+  }
   
   @override
   void initState() {
     super.initState();
     _isEditing = widget.entryId == null;
+    JournalInsertTarget.register(_insertTarget);
     
     // Initialize the linked items manager
     _linkedItemsManager = LinkedItemsManager(
@@ -116,6 +134,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
 
   @override
   void dispose() {
+    JournalInsertTarget.unregister(_insertTarget);
     _autoSaveTimer?.cancel();
     // Fire-and-forget save for any remaining unsaved content (e.g., system back button)
     _saveBeforeExitSync();

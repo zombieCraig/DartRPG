@@ -83,7 +83,8 @@ class AiConfig {
       'aiImageGenerationEnabled': aiImageGenerationEnabled,
       'aiImageProvider': aiImageProvider,
       'openaiModel': openaiModel,
-      'aiApiKeys': Map<String, dynamic>.from(aiApiKeys),
+      // aiApiKeys are intentionally not serialized: they live in ApiKeyStore
+      // so exported or shared saves never contain credentials.
       'aiArtisticDirections': Map<String, dynamic>.from(aiArtisticDirections),
     };
   }
@@ -97,7 +98,6 @@ class AiConfig {
       aiImageGenerationEnabled: json['aiImageGenerationEnabled'] ?? false,
       aiImageProvider: json['aiImageProvider'],
       openaiModel: json['openaiModel'] ?? _defaultModel,
-      aiApiKeys: _parseStringMap(json['aiApiKeys'], 'API keys'),
       aiArtisticDirections:
           _parseStringMap(json['aiArtisticDirections'], 'artistic directions'),
     );

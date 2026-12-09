@@ -10,6 +10,8 @@ import 'quests_screen.dart';
 import 'reference_screen.dart';
 import 'settings_screen.dart';
 import 'game_settings_screen.dart';
+import '../widgets/common/app_snackbar.dart';
+import '../widgets/common/save_failure_banner.dart';
 
 class GameScreen extends StatefulWidget {
   final String gameId;
@@ -118,7 +120,12 @@ class _GameScreenState extends State<GameScreen> {
               ),
             ],
           ),
-          body: _buildBody(context, game, gameProvider),
+          body: Column(
+            children: [
+              const SaveFailureBanner(),
+              Expanded(child: _buildBody(context, game, gameProvider)),
+            ],
+          ),
           bottomNavigationBar: BottomNavigationBar(
             currentIndex: _selectedIndex,
             onTap: (index) {
@@ -181,23 +188,18 @@ class _GameScreenState extends State<GameScreen> {
     Game game,
   ) async {
     try {
-      final filePath = await gameProvider.exportGame(game.id);
-      if (filePath != null && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Game exported to: $filePath'),
-            backgroundColor: Theme.of(context).colorScheme.primary,
-          ),
+      final result = await gameProvider.exportGame(game.id);
+      if (result != null && context.mounted) {
+        showAppSnackBar(
+          context,
+          'Game exported to ${result.locationDescription}',
+          type: SnackType.success,
         );
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to export game: ${e.toString()}'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        showAppSnackBar(context, 'Failed to export game: $e',
+            type: SnackType.error);
       }
     }
   }

@@ -1,6 +1,7 @@
 // Cache names
-const CACHE_NAME = 'fe-runners-cache-v1';
-const ASSETS_CACHE_NAME = 'fe-runners-assets-cache-v1';
+// Bump these when caching strategy changes; old caches are deleted on activate.
+const CACHE_NAME = 'fe-runners-cache-v2';
+const ASSETS_CACHE_NAME = 'fe-runners-assets-cache-v2';
 
 // Assets that must be cached for offline use
 const CORE_ASSETS = [
@@ -37,23 +38,19 @@ const CRITICAL_DATA = [
 
 // Install event - cache core assets and critical data
 self.addEventListener('install', (event) => {
-  console.log('[Service Worker] Installing Service Worker...');
   event.waitUntil(
     Promise.all([
       // Cache core assets
       caches.open(CACHE_NAME).then((cache) => {
-        console.log('[Service Worker] Caching core assets');
         return cache.addAll(CORE_ASSETS);
       }),
       
       // Cache critical data files
       caches.open(ASSETS_CACHE_NAME).then((cache) => {
-        console.log('[Service Worker] Caching critical data files');
         return cache.addAll(CRITICAL_DATA);
       })
     ])
     .then(() => {
-      console.log('[Service Worker] Installation complete');
       return self.skipWaiting();
     })
   );
@@ -61,7 +58,6 @@ self.addEventListener('install', (event) => {
 
 // Activate event - clean up old caches and take control
 self.addEventListener('activate', (event) => {
-  console.log('[Service Worker] Activating Service Worker...');
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
@@ -70,13 +66,11 @@ self.addEventListener('activate', (event) => {
                  cacheName !== CACHE_NAME &&
                  cacheName !== ASSETS_CACHE_NAME;
         }).map((cacheName) => {
-          console.log('[Service Worker] Deleting old cache:', cacheName);
           return caches.delete(cacheName);
         })
       );
     })
     .then(() => {
-      console.log('[Service Worker] Activation complete');
       return self.clients.claim();
     })
   );
@@ -92,91 +86,81 @@ function isCriticalDataRequest(url) {
   return CRITICAL_DATA.some(path => url.includes(path));
 }
 
-// Fetch event - serve from cache or network
+// Cache a response only if it is a complete, successful same-origin response.
+function cacheResponse(cacheName, request, response) {
+  if (request.method !== 'GET' || !response || response.status !== 200 || response.type !== 'basic') {
+    return;
+  }
+  const copy = response.clone();
+  caches.open(cacheName).then((cache) => cache.put(request, copy));
+}
+
+// Network first, cache fallback. Used for game data so content updates
+// (fe_runners.json, changelog) reach users as soon as they are online.
+function networkFirst(request, cacheName) {
+  return fetch(request)
+    .then((response) => {
+      cacheResponse(cacheName, request, response);
+      return response;
+    })
+    .catch(() => caches.match(request).then((cached) =>
+      cached || new Response('Offline content not available', { status: 503 })));
+}
+
+// Serve from cache immediately, refresh the cache in the background.
+// Used for images and other static assets.
+function staleWhileRevalidate(request, cacheName) {
+  return caches.match(request).then((cached) => {
+    const network = fetch(request)
+      .then((response) => {
+        cacheResponse(cacheName, request, response);
+        return response;
+      })
+      .catch(() => cached || new Response('Offline content not available', { status: 503 }));
+    return cached || network;
+  });
+}
+
+function acceptsHtml(request) {
+  const accept = request.headers.get('accept') || '';
+  return request.mode === 'navigate' || accept.includes('text/html');
+}
+
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  
-  // Skip cross-origin requests
-  if (url.origin !== self.location.origin) {
+
+  // Only handle same-origin GET requests
+  if (url.origin !== self.location.origin || event.request.method !== 'GET') {
     return;
   }
-  
-  // For critical data files, use cache-first strategy
-  if (isCriticalDataRequest(url.pathname)) {
-    console.log('[Service Worker] Fetching critical data:', url.pathname);
-    event.respondWith(
-      caches.match(event.request).then((cachedResponse) => {
-        if (cachedResponse) {
-          console.log('[Service Worker] Serving critical data from cache:', url.pathname);
-          return cachedResponse;
-        }
-        
-        console.log('[Service Worker] Fetching critical data from network:', url.pathname);
-        return fetch(event.request).then((networkResponse) => {
-          // Cache a copy of the response
-          return caches.open(ASSETS_CACHE_NAME).then((cache) => {
-            cache.put(event.request, networkResponse.clone());
-            return networkResponse;
-          });
-        }).catch((error) => {
-          console.error('[Service Worker] Fetch failed for critical data:', error);
-          return new Response('Network error', { status: 408 });
-        });
-      })
-    );
+
+  if (isCriticalDataRequest(url.pathname) && url.pathname.includes('/assets/data/')) {
+    event.respondWith(networkFirst(event.request, ASSETS_CACHE_NAME));
     return;
   }
-  
-  // For asset requests, use cache-first strategy
+
   if (isAssetRequest(url.pathname)) {
-    event.respondWith(
-      caches.match(event.request).then((cachedResponse) => {
-        if (cachedResponse) {
-          return cachedResponse;
-        }
-        
-        return fetch(event.request).then((networkResponse) => {
-          // Cache a copy of the response
-          return caches.open(ASSETS_CACHE_NAME).then((cache) => {
-            cache.put(event.request, networkResponse.clone());
-            return networkResponse;
-          });
-        }).catch((error) => {
-          console.error('[Service Worker] Fetch failed for asset:', error);
-          return new Response('Network error', { status: 408 });
-        });
-      })
-    );
+    event.respondWith(staleWhileRevalidate(event.request, ASSETS_CACHE_NAME));
     return;
   }
-  
-  // For all other requests, use network-first strategy
+
+  // App shell (index.html, main.dart.js, bootstrap): network first so new
+  // releases load immediately; fall back to cache, then the offline page.
   event.respondWith(
-    fetch(event.request).then((networkResponse) => {
-      // Cache successful GET responses
-      if (event.request.method === 'GET' && networkResponse && networkResponse.status === 200) {
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, networkResponse.clone());
-        });
-      }
-      return networkResponse;
-    }).catch(() => {
-      // If network fails, try to serve from cache
-      return caches.match(event.request).then((cachedResponse) => {
-        if (cachedResponse) {
-          return cachedResponse;
+    fetch(event.request)
+      .then((response) => {
+        cacheResponse(CACHE_NAME, event.request, response);
+        return response;
+      })
+      .catch(() => caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        if (acceptsHtml(event.request)) {
+          return caches.match('./offline.html').then((offline) =>
+            offline || new Response('<html><body><h1>Offline</h1><p>The app is currently offline.</p></body></html>', {
+              headers: { 'Content-Type': 'text/html' }
+            }));
         }
-        // If not in cache and network failed, return the offline page for HTML requests
-        if (event.request.headers.get('accept').includes('text/html')) {
-          return caches.match('./offline.html')
-            .then(response => {
-              return response || new Response('<html><body><h1>Offline</h1><p>The app is currently offline.</p></body></html>', {
-                headers: { 'Content-Type': 'text/html' }
-              });
-            });
-        }
-        return new Response('Offline content not available');
-      });
-    })
+        return new Response('Offline content not available', { status: 503 });
+      }))
   );
 });

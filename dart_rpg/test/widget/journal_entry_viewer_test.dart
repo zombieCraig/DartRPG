@@ -12,6 +12,7 @@ import 'package:dart_rpg/providers/game_provider.dart';
 import 'package:dart_rpg/providers/datasworn_provider.dart';
 import 'package:dart_rpg/models/game_summary.dart';
 import 'package:dart_rpg/widgets/journal/journal_entry_viewer.dart';
+import 'package:dart_rpg/utils/file_export.dart';
 
 // Mock GameProvider for testing
 class MockGameProvider extends ChangeNotifier implements GameProvider {
@@ -98,7 +99,7 @@ class MockGameProvider extends ChangeNotifier implements GameProvider {
   Future<void> disconnectLocations(String sourceId, String targetId) async {}
   
   @override
-  Future<String?> exportGame(String gameId) async {
+  Future<FileExportResult?> exportGame(String gameId) async {
     return null;
   }
   

@@ -118,7 +118,7 @@ class AiImageProvider extends ChangeNotifier {
         if (responseData.containsKey('base_resp') && 
             responseData['base_resp']['status_code'] == 1008) {
           _loggingService.error(
-            'Insufficient balance in Minimax account: ${response.body}',
+            'Insufficient balance in Minimax account: ${_truncate(response.body)}',
             tag: 'AiImageProvider',
           );
           throw Exception('Insufficient balance in your Minimax account. Please add credits to your account to generate images.');
@@ -126,19 +126,14 @@ class AiImageProvider extends ChangeNotifier {
         
         // General error
         _loggingService.error(
-          'Failed to generate images with Minimax: ${response.statusCode} ${response.body}',
+          'Failed to generate images with Minimax: ${response.statusCode} ${_truncate(response.body)}',
           tag: 'AiImageProvider',
         );
-        throw Exception('Failed to generate images: ${response.statusCode} ${response.body}');
+        throw Exception('Failed to generate images: ${response.statusCode} ${_truncate(response.body)}');
       }
       
       // Response was successful, continue processing
       
-      // Log the full response for debugging
-      _loggingService.debug(
-        'Minimax API response: ${response.body}',
-        tag: 'AiImageProvider',
-      );
       
       // Extract the image URLs with proper error handling
       List<dynamic> imageUrls = [];
@@ -549,7 +544,7 @@ class AiImageProvider extends ChangeNotifier {
         // Parse the response
         if (response.statusCode != 200) {
           _loggingService.error(
-            'Failed to generate images with OpenAI: ${response.statusCode} ${response.body}',
+            'Failed to generate images with OpenAI: ${response.statusCode} ${_truncate(response.body)}',
             tag: 'AiImageProvider',
           );
           
@@ -562,17 +557,12 @@ class AiImageProvider extends ChangeNotifier {
             }
           }
           
-          throw Exception('Failed to generate images: ${response.statusCode} ${response.body}');
+          throw Exception('Failed to generate images: ${response.statusCode} ${_truncate(response.body)}');
         }
         
         // Parse the response
         final responseData = jsonDecode(response.body);
         
-        // Log the full response for debugging
-        _loggingService.debug(
-          'OpenAI API response: ${response.body}',
-          tag: 'AiImageProvider',
-        );
         
         // Extract the image data
         if (responseData.containsKey('data') && responseData['data'] != null) {
@@ -648,7 +638,7 @@ class AiImageProvider extends ChangeNotifier {
         // Parse the response
         if (response.statusCode != 200) {
           _loggingService.error(
-            'Failed to generate images with OpenAI: ${response.statusCode} ${response.body}',
+            'Failed to generate images with OpenAI: ${response.statusCode} ${_truncate(response.body)}',
             tag: 'AiImageProvider',
           );
           
@@ -661,17 +651,12 @@ class AiImageProvider extends ChangeNotifier {
             }
           }
           
-          throw Exception('Failed to generate images: ${response.statusCode} ${response.body}');
+          throw Exception('Failed to generate images: ${response.statusCode} ${_truncate(response.body)}');
         }
         
         // Parse the response
         final responseData = jsonDecode(response.body);
         
-        // Log the full response for debugging
-        _loggingService.debug(
-          'OpenAI API response: ${response.body}',
-          tag: 'AiImageProvider',
-        );
         
         // Extract the image data
         if (responseData.containsKey('data') && responseData['data'] != null) {
@@ -891,10 +876,10 @@ class AiImageProvider extends ChangeNotifier {
 
       if (response.statusCode != 200) {
         _loggingService.error(
-          'Failed to generate image with Stability AI: ${response.statusCode} ${response.body}',
+          'Failed to generate image with Stability AI: ${response.statusCode} ${_truncate(response.body)}',
           tag: 'AiImageProvider',
         );
-        throw Exception('Failed to generate image: ${response.statusCode} ${response.body}');
+        throw Exception('Failed to generate image: ${response.statusCode} ${_truncate(response.body)}');
       }
 
       final responseData = jsonDecode(response.body);
@@ -981,11 +966,12 @@ class AiImageProvider extends ChangeNotifier {
         tag: 'AiImageProvider',
       );
 
-      // API key is passed as query parameter
+      // Send the API key as a header so it never appears in URLs or logs
       final response = await http.post(
-        Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=$apiKey'),
+        Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict'),
         headers: {
           'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
         },
         body: jsonEncode({
           'instances': [
@@ -1000,10 +986,10 @@ class AiImageProvider extends ChangeNotifier {
 
       if (response.statusCode != 200) {
         _loggingService.error(
-          'Failed to generate images with Google Imagen: ${response.statusCode} ${response.body}',
+          'Failed to generate images with Google Imagen: ${response.statusCode} ${_truncate(response.body)}',
           tag: 'AiImageProvider',
         );
-        throw Exception('Failed to generate images: ${response.statusCode} ${response.body}');
+        throw Exception('Failed to generate images: ${response.statusCode} ${_truncate(response.body)}');
       }
 
       final responseData = jsonDecode(response.body);
@@ -1120,10 +1106,10 @@ class AiImageProvider extends ChangeNotifier {
 
       if (response.statusCode != 200) {
         _loggingService.error(
-          'Failed to generate images with FAL.ai: ${response.statusCode} ${response.body}',
+          'Failed to generate images with FAL.ai: ${response.statusCode} ${_truncate(response.body)}',
           tag: 'AiImageProvider',
         );
-        throw Exception('Failed to generate images: ${response.statusCode} ${response.body}');
+        throw Exception('Failed to generate images: ${response.statusCode} ${_truncate(response.body)}');
       }
 
       final responseData = jsonDecode(response.body);
@@ -1228,4 +1214,8 @@ class AiImageProvider extends ChangeNotifier {
     }
   }
 
+
+  /// Keeps API error bodies short in logs and error messages.
+  static String _truncate(String body, [int max = 500]) =>
+      body.length <= max ? body : '${body.substring(0, max)}… (${body.length} chars)';
 }

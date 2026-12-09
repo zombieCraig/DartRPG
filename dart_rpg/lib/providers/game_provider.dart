@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:collection/collection.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
-import 'dart:io';
 import 'dart:math' as math;
 
 import '../models/game.dart';
+import '../models/game_migrations.dart';
+import '../services/api_key_store.dart';
+import '../utils/file_export.dart';
 import '../models/game_summary.dart';
 import '../models/character.dart';
 import '../models/location.dart';
@@ -58,10 +62,46 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
   Game? get questGame => _currentGame;
   @override
   Session? get questSession => _currentSession;
+  /// Notifies listeners immediately and schedules a debounced save.
+  ///
+  /// Rapid edits (e.g. tapping a progress track several times) are coalesced
+  /// into one write. Pending saves are flushed when the app is hidden or
+  /// paused, when switching games, and on dispose.
   @override
   Future<void> persistAndNotify() async {
     notifyListeners();
-    await _saveCurrentGame();
+    _scheduleSave();
+  }
+
+  static const Duration saveDebounce = Duration(milliseconds: 750);
+  Timer? _saveTimer;
+  AppLifecycleListener? _lifecycleListener;
+
+  /// Non-null while the most recent save attempt failed. UI shows a banner.
+  final ValueNotifier<String?> saveFailure = ValueNotifier<String?>(null);
+
+  bool get hasPendingSave => _saveTimer?.isActive ?? false;
+
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(saveDebounce, _saveCurrentGame);
+  }
+
+  /// Writes any pending debounced save right away.
+  Future<void> flushPendingSave() async {
+    if (hasPendingSave) {
+      await _saveCurrentGame();
+    }
+  }
+
+  /// Flush pending saves when the app goes to the background or the browser
+  /// tab is hidden/closed. Call once after the binding is initialized.
+  void attachLifecycleFlush() {
+    _lifecycleListener ??= AppLifecycleListener(
+      onHide: flushPendingSave,
+      onPause: flushPendingSave,
+      onDetach: flushPendingSave,
+    );
   }
 
   // Reference to the ImageManagerProvider
@@ -78,9 +118,12 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
 
   @override
   void dispose() {
+    _lifecycleListener?.dispose();
     if (_currentGame != null) {
       _saveCurrentGame();
     }
+    _saveTimer?.cancel();
+    saveFailure.dispose();
     _currentGame = null;
     _currentSession = null;
     _gameSummaries.clear();
@@ -238,6 +281,8 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
         }
       }
 
+      await _migrateLegacyApiKeys(prefs);
+
       // Load the last-played game fully
       final lastPlayedId = prefs.getString('lastPlayedGameId');
       String? gameIdToLoad;
@@ -283,6 +328,7 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
 
     try {
       _currentGame = Game.fromJsonString(gameJson);
+      await _applyStoredApiKeys(_currentGame!);
 
       // Log AI config info
       if (_currentGame!.aiConfig.aiImageGenerationEnabled &&
@@ -323,24 +369,18 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
 
   // Save only the current game (not all games)
   Future<void> _saveCurrentGame() async {
+    // Any explicit save supersedes a pending debounced one.
+    _saveTimer?.cancel();
     if (_currentGame == null) return;
 
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // Save the current game's JSON
+      // Save the current game's JSON (API keys are excluded by toJson)
       final jsonString = _currentGame!.toJsonString();
 
-      // Log API keys information before saving
-      if (_currentGame!.aiConfig.aiImageGenerationEnabled &&
-          _currentGame!.aiConfig.aiImageProvider != null) {
-        LoggingService().debug(
-          'Saving game with API keys: ${_currentGame!.aiConfig.aiApiKeys.keys.join(", ")}',
-          tag: 'GameProvider',
-        );
-      }
-
       await prefs.setString('game_${_currentGame!.id}', jsonString);
+      await ApiKeyStore.save(_currentGame!.aiConfig.aiApiKeys);
       LoggingService().debug(
         'Saved game to SharedPreferences: ${_currentGame!.name} (ID: ${_currentGame!.id}) - JSON length: ${jsonString.length}',
         tag: 'GameProvider',
@@ -366,15 +406,57 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
           _currentSession!.id,
         );
       }
+      saveFailure.value = null;
     } catch (e) {
-      _error = 'Failed to save games: ${e.toString()}';
+      // Don't set _error here: the game list treats _error as fatal and
+      // would hide every game. Report through saveFailure instead.
+      saveFailure.value = _describeSaveError(e);
       LoggingService().error(
         'Failed to save games',
         tag: 'GameProvider',
         error: e,
         stackTrace: StackTrace.current
       );
-      notifyListeners();
+    }
+  }
+
+  static String _describeSaveError(Object e) {
+    final text = e.toString();
+    if (text.contains('QuotaExceeded') || text.contains('quota')) {
+      return 'Storage is full, so your latest changes could not be saved. '
+          'Export a backup now, then free up space (e.g. delete old games or images).';
+    }
+    return 'Your latest changes could not be saved: $text';
+  }
+
+  /// Loads app-wide API keys into [game], moving any keys embedded in the
+  /// game (older save format) into the key store.
+  Future<void> _applyStoredApiKeys(Game game) async {
+    final merged = await ApiKeyStore.mergeMissing(game.aiConfig.aiApiKeys);
+    game.aiConfig.aiApiKeys
+      ..clear()
+      ..addAll(merged);
+  }
+
+  /// One-time cleanup: older saves stored API keys inside each game. Move
+  /// them to the key store and rewrite the saves without them.
+  Future<void> _migrateLegacyApiKeys(SharedPreferences prefs) async {
+    for (final summary in _gameSummaries) {
+      final key = 'game_${summary.id}';
+      final raw = prefs.getString(key);
+      if (raw == null || !raw.contains('"aiApiKeys"')) continue;
+      try {
+        final json = jsonDecode(raw) as Map<String, dynamic>;
+        final keys = GameMigrations.extractLegacyApiKeys(json);
+        if (keys.isNotEmpty) await ApiKeyStore.mergeMissing(keys);
+        json.remove('aiApiKeys');
+        await prefs.setString(key, jsonEncode(json));
+      } catch (e) {
+        LoggingService().warning(
+          'Could not migrate API keys for game ${summary.id}: $e',
+          tag: 'GameProvider',
+        );
+      }
     }
   }
 
@@ -417,6 +499,7 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       sentientAiPersona: sentientAiPersona,
       sentientAiImagePath: sentientAiImagePath,
     );
+    await _applyStoredApiKeys(game);
 
     _gameSummaries.add(GameSummary.fromGame(game));
     _currentGame = game;
@@ -465,6 +548,8 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
 
   // Delete a game
   Future<void> deleteGame(String gameId) async {
+    // A pending debounced save would re-create the deleted game's data.
+    if (_currentGame?.id == gameId) _saveTimer?.cancel();
     _gameSummaries.removeWhere((s) => s.id == gameId);
 
     // Remove the game data from SharedPreferences
@@ -848,137 +933,167 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
 
   // Clock-related methods are provided by ClockOperationsMixin
 
-  // Export game to JSON file
-  Future<String?> exportGame(String gameId) async {
+  // --- Export / import -----------------------------------------------------
+
+  static const String backupFormat = 'fe-runners-backup';
+  static const int backupFormatVersion = 1;
+
+  /// Returns a game's save JSON without any credentials, using the in-memory
+  /// copy for the current game and stored data otherwise.
+  Future<Map<String, dynamic>?> _exportableGameJson(String gameId) async {
+    Map<String, dynamic> json;
+    if (_currentGame != null && _currentGame!.id == gameId) {
+      json = _currentGame!.toJson();
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getString('game_$gameId');
+      if (stored == null) return null;
+      json = jsonDecode(stored) as Map<String, dynamic>;
+    }
+    json.remove('aiApiKeys');
+    return json;
+  }
+
+  /// Exports one game as JSON. Returns null if the user cancelled or the
+  /// export failed (see [error]).
+  Future<FileExportResult?> exportGame(String gameId) async {
     try {
-      // If exporting the current game, use the in-memory version
-      // Otherwise, load from SharedPreferences
-      String jsonString;
-      String gameName;
-
-      if (_currentGame != null && _currentGame!.id == gameId) {
-        jsonString = _currentGame!.toJsonString();
-        gameName = _currentGame!.name;
-      } else {
-        final prefs = await SharedPreferences.getInstance();
-        final stored = prefs.getString('game_$gameId');
-        if (stored == null) {
-          throw Exception('Game data not found for ID: $gameId');
-        }
-        jsonString = stored;
-        final summary = _gameSummaries.firstWhereOrNull((s) => s.id == gameId);
-        gameName = summary?.name ?? 'game';
+      final json = await _exportableGameJson(gameId);
+      if (json == null) {
+        throw Exception('Game data not found for ID: $gameId');
       }
+      final gameName = json['name'] as String? ?? 'game';
 
-      if (kIsWeb) {
-        return 'Export not supported in web version';
-      } else {
-        // For mobile, use FilePicker
-        final result = await FilePicker.platform.saveFile(
-          dialogTitle: 'Save Game',
-          fileName: '${gameName.replaceAll(' ', '_')}.json',
-        );
-
-        if (result != null) {
-          final file = File(result);
-          await file.writeAsString(jsonString);
-          return result;
-        }
-      }
-
-      return null;
+      final result = await saveTextFile(
+        fileName: '$gameName.json',
+        content: const JsonEncoder.withIndent('  ').convert(json),
+        dialogTitle: 'Save Game',
+        allowedExtensions: ['json'],
+      );
+      return result.saved ? result : null;
     } catch (e) {
-      _error = 'Failed to export game: ${e.toString()}';
       LoggingService().error(
         'Failed to export game',
         tag: 'GameProvider',
         error: e,
         stackTrace: StackTrace.current
       );
-      notifyListeners();
-      return null;
+      rethrow;
     }
   }
 
-  // Import game from JSON file
-  Future<Game?> importGame() async {
+  /// Exports every game into a single backup file that [importGame] can
+  /// restore. API keys are never included.
+  Future<FileExportResult?> exportAllGames() async {
     try {
-      String? jsonString;
+      await flushPendingSave();
+      final games = <Map<String, dynamic>>[];
+      for (final summary in _gameSummaries) {
+        final json = await _exportableGameJson(summary.id);
+        if (json != null) games.add(json);
+      }
+      if (games.isEmpty) {
+        throw Exception('There are no games to back up');
+      }
 
-      // Use FilePicker for both web and mobile
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
+      final backup = {
+        'format': backupFormat,
+        'formatVersion': backupFormatVersion,
+        'exportedAt': DateTime.now().toIso8601String(),
+        'games': games,
+      };
+      final date = DateTime.now().toIso8601String().substring(0, 10);
+      final result = await saveTextFile(
+        fileName: 'fe-runners-backup-$date.json',
+        content: jsonEncode(backup),
+        dialogTitle: 'Save Backup',
         allowedExtensions: ['json'],
       );
-
-      if (result == null) {
-        return null;
-      }
-
-      if (kIsWeb) {
-        // In web, we get the file content directly from bytes
-        if (result.files.first.bytes != null) {
-          jsonString = utf8.decode(result.files.first.bytes!);
-        } else {
-          return null;
-        }
-      } else {
-        // For mobile, read the file
-        final file = File(result.files.single.path!);
-        jsonString = await file.readAsString();
-      }
-
-      // Save current game before switching
-      if (_currentGame != null) {
-        await _saveCurrentGame();
-      }
-
-      // Process the JSON string
-      final game = Game.fromJsonString(jsonString);
-
-      // Check if a game with this ID already exists
-      final existingIndex = _gameSummaries.indexWhere((s) => s.id == game.id);
-      if (existingIndex != -1) {
-        // Re-parse with the ID removed so a fresh one is generated, keeping
-        // every other field (quests, clocks, factions, AI config, etc.)
-        final json = jsonDecode(jsonString) as Map<String, dynamic>;
-        json.remove('id');
-        json['name'] = '${game.name} (Imported)';
-        final importedGame = Game.fromJson(json);
-
-        _gameSummaries.add(GameSummary.fromGame(importedGame));
-        _currentGame = importedGame;
-
-        if (importedGame.sessions.isNotEmpty) {
-          _currentSession = importedGame.sessions.first;
-        } else {
-          _currentSession = null;
-        }
-      } else {
-        _gameSummaries.add(GameSummary.fromGame(game));
-        _currentGame = game;
-
-        if (game.sessions.isNotEmpty) {
-          _currentSession = game.sessions.first;
-        } else {
-          _currentSession = null;
-        }
-      }
-
-      notifyListeners();
-      await _saveCurrentGame();
-
-      return _currentGame;
+      return result.saved ? result : null;
     } catch (e) {
-      _error = 'Failed to import game: ${e.toString()}';
       LoggingService().error(
-        'Failed to import game',
+        'Failed to export backup',
         tag: 'GameProvider',
         error: e,
         stackTrace: StackTrace.current
       );
-      notifyListeners();
-      return null;
+      rethrow;
     }
+  }
+
+  /// Lets the user pick a game export or a full backup and imports it.
+  /// Returns the game that is now current, or null if cancelled.
+  Future<Game?> importGame() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+      withData: true,
+    );
+    final bytes = result?.files.single.bytes;
+    if (bytes == null) return null;
+    return importFromJsonString(utf8.decode(bytes));
+  }
+
+  /// Imports a single game export or a full backup from [jsonString].
+  ///
+  /// Imported games never overwrite existing ones: an ID collision gets a new
+  /// ID and an "(Imported)" suffix. The first imported game becomes current.
+  /// Throws [FormatException] or [UnsupportedSaveVersionException] on bad input.
+  Future<Game?> importFromJsonString(String jsonString) async {
+    final decoded = jsonDecode(jsonString);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Not a Fe-Runners game or backup file');
+    }
+
+    final List<Map<String, dynamic>> gameJsons;
+    if (decoded['format'] == backupFormat) {
+      final version = (decoded['formatVersion'] as num?)?.toInt() ?? 0;
+      if (version > backupFormatVersion) {
+        throw UnsupportedSaveVersionException(version, backupFormatVersion);
+      }
+      gameJsons = (decoded['games'] as List? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+    } else if (decoded.containsKey('sessions') &&
+        decoded.containsKey('characters')) {
+      gameJsons = [decoded];
+    } else {
+      throw const FormatException('Not a Fe-Runners game or backup file');
+    }
+    if (gameJsons.isEmpty) return null;
+
+    // Parse everything first so a bad file imports nothing.
+    final takenIds = _gameSummaries.map((s) => s.id).toSet();
+    final games = <Game>[];
+    for (final raw in gameJsons) {
+      final json = Map<String, dynamic>.of(raw);
+      if (takenIds.contains(json['id'])) {
+        json.remove('id');
+        json['name'] = '${json['name']} (Imported)';
+      }
+      final game = Game.fromJson(json);
+      takenIds.add(game.id);
+      games.add(game);
+    }
+
+    if (_currentGame != null) {
+      await _saveCurrentGame();
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    for (final game in games) {
+      // Move any keys embedded in older exports into the key store.
+      await _applyStoredApiKeys(game);
+      await prefs.setString('game_${game.id}', game.toJsonString());
+      _gameSummaries.add(GameSummary.fromGame(game));
+    }
+
+    _currentGame = games.first;
+    _currentSession =
+        _currentGame!.sessions.isNotEmpty ? _currentGame!.sessions.first : null;
+
+    notifyListeners();
+    await _saveCurrentGame();
+    return _currentGame;
   }
 }

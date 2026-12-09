@@ -1,10 +1,8 @@
-import 'dart:io';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
-import 'package:file_picker/file_picker.dart';
 import '../providers/game_provider.dart';
 import '../models/character.dart';
 import '../models/journal_entry.dart';
@@ -16,6 +14,7 @@ import '../widgets/common/empty_state_widget.dart';
 import '../widgets/journal/begin_session_dialog.dart';
 import '../widgets/journal/end_session_dialog.dart';
 import '../widgets/common/app_snackbar.dart';
+import '../utils/file_export.dart';
 
 class JournalScreen extends StatefulWidget {
   final String gameId;
@@ -673,23 +672,20 @@ class _JournalScreenState extends State<JournalScreen> {
           );
         }
       } else {
-        // Export to file
-        final result = await FilePicker.platform.saveFile(
+        // Export to file (downloads on web)
+        final result = await saveTextFile(
+          fileName: '${currentSession.title}.md',
+          content: markdown,
           dialogTitle: 'Save Markdown File',
-          fileName: '${currentSession.title.replaceAll(' ', '_')}.md',
+          allowedExtensions: ['md'],
         );
-        
-        if (result != null) {
-          final file = File(result);
-          await file.writeAsString(markdown);
-          
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Session exported to: $result'),
-              ),
-            );
-          }
+
+        if (result.saved && context.mounted) {
+          showAppSnackBar(
+            context,
+            'Session exported to ${result.locationDescription}',
+            type: SnackType.success,
+          );
         }
       }
     } catch (e) {

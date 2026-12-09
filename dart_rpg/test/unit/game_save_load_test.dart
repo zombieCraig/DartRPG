@@ -94,7 +94,7 @@ void main() {
       expect(restoredRig.connectedLocationIds, contains(loc.id));
     });
 
-    test('AI config fields roundtrip', () {
+    test('AI config fields roundtrip (API keys excluded)', () {
       final game = Game(
         name: 'Test',
         sentientAiEnabled: true,
@@ -115,7 +115,8 @@ void main() {
       expect(restored.aiConfig.aiImageGenerationEnabled, true);
       expect(restored.aiConfig.aiImageProvider, 'minimax');
       expect(restored.aiConfig.openaiModel, 'dall-e-3');
-      expect(restored.aiConfig.aiApiKeys['minimax'], 'key123');
+      // API keys are never written to save files (see ApiKeyStore)
+      expect(restored.aiConfig.aiApiKeys, isEmpty);
       expect(restored.aiConfig.aiArtisticDirections['minimax'], 'neon cyberpunk');
     });
 

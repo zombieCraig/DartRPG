@@ -163,13 +163,14 @@ class _CharacterKeyStatsPanelState extends State<CharacterKeyStatsPanel> {
   }
   
   Widget _buildCompactView() {
+    final onSurface = Theme.of(context).colorScheme.onSurface;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Stats row
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final items = <Widget>[
             _buildStatItem(
               context,
               label: 'MOMENTUM',
@@ -177,7 +178,7 @@ class _CharacterKeyStatsPanelState extends State<CharacterKeyStatsPanel> {
               minValue: -6,
               maxValue: widget.character.maxMomentum,
               color: _momentum < 0 ? Colors.red : Colors.blue,
-              textColor: Colors.black87, // Black text for all stats
+              textColor: onSurface,
               tooltip: 'Momentum represents your character\'s forward progress and can be spent for bonuses',
               onChanged: (newValue) => _updateStats('momentum', newValue),
             ),
@@ -188,7 +189,7 @@ class _CharacterKeyStatsPanelState extends State<CharacterKeyStatsPanel> {
               minValue: 0,
               maxValue: 5,
               color: Colors.red,
-              textColor: Colors.black87, // Black text for all stats
+              textColor: onSurface,
               tooltip: 'Health represents your character\'s physical condition',
               onChanged: (newValue) => _updateStats('health', newValue),
             ),
@@ -199,7 +200,7 @@ class _CharacterKeyStatsPanelState extends State<CharacterKeyStatsPanel> {
               minValue: 0,
               maxValue: 5,
               color: Colors.purple,
-              textColor: Colors.black87, // Black text for all stats
+              textColor: onSurface,
               tooltip: 'Spirit represents your character\'s mental and emotional state',
               onChanged: (newValue) => _updateStats('spirit', newValue),
             ),
@@ -210,11 +211,26 @@ class _CharacterKeyStatsPanelState extends State<CharacterKeyStatsPanel> {
               minValue: 0,
               maxValue: 5,
               color: Colors.amber[700]!, // Darker amber for better contrast
-              textColor: Colors.black87, // Black text for all stats
+              textColor: onSurface,
               tooltip: 'Supply represents your character\'s resources and equipment',
               onChanged: (newValue) => _updateStats('supply', newValue),
             ),
-          ],
+            ];
+            // Four across on wide layouts; 2x2 on phones so the +/- buttons
+            // can keep a comfortable touch size.
+            if (constraints.maxWidth >= 480) {
+              return Row(
+                children: [for (final item in items) Expanded(child: item)],
+              );
+            }
+            return Column(
+              children: [
+                Row(children: [Expanded(child: items[0]), Expanded(child: items[1])]),
+                const SizedBox(height: 4),
+                Row(children: [Expanded(child: items[2]), Expanded(child: items[3])]),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -352,21 +368,14 @@ class _CharacterKeyStatsPanelState extends State<CharacterKeyStatsPanel> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 // Decrease button
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: widget.isEditable && value > minValue ? () => onChanged(value - 1) : null,
-                    child: Container(
-                      padding: const EdgeInsets.all(2), // Reduced padding
-                      constraints: const BoxConstraints(minWidth: 24, minHeight: 24), // Smaller constraints
-                      child: Icon(
-                        Icons.remove,
-                        size: 14, // Smaller icon
-                        color: widget.isEditable && value > minValue ? color : Colors.grey.withAlpha(128), // 0.5 opacity = 128 alpha
-                      ),
-                    ),
-                  ),
+                IconButton(
+                  icon: Icon(Icons.remove, size: 20),
+                  tooltip: 'Decrease ${label.toLowerCase()}',
+                  color: color,
+                  disabledColor: Colors.grey.withAlpha(128),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                  onPressed: widget.isEditable && value > minValue ? () => onChanged(value - 1) : null,
                 ),
                 
                 // Value
@@ -375,7 +384,7 @@ class _CharacterKeyStatsPanelState extends State<CharacterKeyStatsPanel> {
                   child: Text(
                     value.toString(),
                     style: TextStyle(
-                      fontSize: 16, // Smaller font
+                      fontSize: 18,
                       fontWeight: FontWeight.bold,
                       color: valueColor,
                     ),
@@ -383,21 +392,14 @@ class _CharacterKeyStatsPanelState extends State<CharacterKeyStatsPanel> {
                 ),
                 
                 // Increase button
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: widget.isEditable && value < maxValue ? () => onChanged(value + 1) : null,
-                    child: Container(
-                      padding: const EdgeInsets.all(2), // Reduced padding
-                      constraints: const BoxConstraints(minWidth: 24, minHeight: 24), // Smaller constraints
-                      child: Icon(
-                        Icons.add,
-                        size: 14, // Smaller icon
-                        color: widget.isEditable && value < maxValue ? color : Colors.grey.withAlpha(128), // 0.5 opacity = 128 alpha
-                      ),
-                    ),
-                  ),
+                IconButton(
+                  icon: Icon(Icons.add, size: 20),
+                  tooltip: 'Increase ${label.toLowerCase()}',
+                  color: color,
+                  disabledColor: Colors.grey.withAlpha(128),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                  onPressed: widget.isEditable && value < maxValue ? () => onChanged(value + 1) : null,
                 ),
               ],
             ),
@@ -422,7 +424,6 @@ class _CharacterKeyStatsPanelState extends State<CharacterKeyStatsPanel> {
       );
     }
     
-    // Wrap with Expanded for Row layout
-    return Expanded(child: statItem);
+    return statItem;
   }
 }

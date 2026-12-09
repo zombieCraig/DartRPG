@@ -266,7 +266,15 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
       context: context,
       useSafeArea: false,
       builder: (context) => Dialog.fullscreen(
-        child: QuestsScreen(gameId: game.id),
+        // QuestsScreen has no AppBar of its own (it's normally a tab), so
+        // give the overlay a way out for touch users without a Back button.
+        child: Scaffold(
+          appBar: AppBar(
+            leading: const CloseButton(),
+            title: const Text('Quests'),
+          ),
+          body: QuestsScreen(gameId: game.id),
+        ),
       ),
     );
   }
@@ -275,6 +283,8 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
   void _startAutoSaveTimer() {
     // Cancel any existing timer
     _autoSaveTimer?.cancel();
+    _editRevision++;
+    _setSaveStatus(_SaveStatus.unsaved);
     
     // Start a new timer that will save after 10 seconds of inactivity (increased from 2)
     _autoSaveTimer = Timer(const Duration(seconds: 10), () {
@@ -287,6 +297,18 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
   // Track if we've already created an entry during this editing session
   String? _createdEntryId;
   bool _isAutoSaving = false;
+
+  // Shown in the AppBar while editing so players know their work is safe.
+  _SaveStatus _saveStatus = _SaveStatus.idle;
+
+  // Bumped on every edit so a save that finishes after newer edits arrived
+  // doesn't report them as saved.
+  int _editRevision = 0;
+
+  void _setSaveStatus(_SaveStatus status) {
+    if (!mounted || _saveStatus == status) return;
+    setState(() => _saveStatus = status);
+  }
   
   // Focus node for the editor
   final FocusNode _editorFocusNode = FocusNode();
@@ -301,7 +323,9 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
     if (_isAutoSaving) return;
     
     _isAutoSaving = true;
-    
+    final revisionAtStart = _editRevision;
+    _setSaveStatus(_SaveStatus.saving);
+
     final stopwatch = Stopwatch()..start();
     
     try {
@@ -387,7 +411,16 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
           await gameProvider.saveGame();
         }
       }
+      // GameProvider reports storage failures via saveFailure, not exceptions.
+      if (gameProvider.saveFailure.value != null) {
+        _setSaveStatus(_SaveStatus.failed);
+      } else if (_editRevision == revisionAtStart) {
+        _setSaveStatus(_SaveStatus.saved);
+      } else {
+        _setSaveStatus(_SaveStatus.unsaved);
+      }
     } catch (e) {
+      _setSaveStatus(_SaveStatus.failed);
       // Log errors during auto-save
       LoggingService().error(
         'Error during auto-save',
@@ -912,6 +945,8 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           actions: [
+            if (_isEditing && _saveStatus != _SaveStatus.idle)
+              _SaveStatusIndicator(status: _saveStatus),
             // Character edit icon - only show if there's a main character
             if (currentGame.mainCharacter != null)
               IconButton(
@@ -1191,6 +1226,41 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
         ),
       ),
     ),
+    );
+  }
+}
+
+enum _SaveStatus { idle, unsaved, saving, saved, failed }
+
+class _SaveStatusIndicator extends StatelessWidget {
+  final _SaveStatus status;
+
+  const _SaveStatusIndicator({required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (IconData icon, String label, Color color) = switch (status) {
+      _SaveStatus.unsaved => (Icons.edit_note, 'Unsaved', scheme.onSurfaceVariant),
+      _SaveStatus.saving => (Icons.sync, 'Saving…', scheme.onSurfaceVariant),
+      _SaveStatus.saved => (Icons.cloud_done_outlined, 'Saved', scheme.primary),
+      _SaveStatus.failed => (Icons.error_outline, 'Save failed', scheme.error),
+      _SaveStatus.idle => (Icons.circle, '', scheme.onSurfaceVariant),
+    };
+    return Semantics(
+      liveRegion: true,
+      label: 'Save status: $label',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 4),
+            Text(label, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color)),
+          ],
+        ),
+      ),
     );
   }
 }

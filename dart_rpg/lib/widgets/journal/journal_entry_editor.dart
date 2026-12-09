@@ -201,10 +201,10 @@ class _JournalEntryEditorState extends State<JournalEntryEditor> {
       return KeyEventResult.handled;
     }
     
-    // Check for Ctrl+Q for Quests
+    // Check for Ctrl+Q for Quests. Control only: Cmd+Q must still quit on macOS.
     if (event is KeyDownEvent && 
         event.logicalKey == LogicalKeyboardKey.keyQ && 
-        (HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed) &&
+        HardwareKeyboard.instance.isControlPressed &&
         widget.onQuestRequested != null) {
       widget.onQuestRequested!();
       return KeyEventResult.handled;
@@ -625,7 +625,6 @@ class _JournalEntryEditorState extends State<JournalEntryEditor> {
                     children: character.stats.map((stat) => 
                       Chip(
                         label: Text('${stat.name}: ${stat.value}'),
-                        backgroundColor: Colors.grey[200],
                       )
                     ).toList(),
                   ),
@@ -772,19 +771,19 @@ class _JournalEntryEditorState extends State<JournalEntryEditor> {
                   // Add Momentum Burned indicator
                   if (moveRoll.momentumBurned) ...[
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Momentum Burned',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: Colors.purple,
+                        color: Theme.of(context).colorScheme.tertiary,
                       ),
                     ),
                   ],
                 ] else ...[
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'Move performed successfully',
-                    style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue),
+                    style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
                   ),
                   
                   // Show oracle result if this is an oracle roll

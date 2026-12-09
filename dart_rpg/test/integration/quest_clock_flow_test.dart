@@ -82,7 +82,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Should show some indication of no quests
-      expect(find.text('Quests'), findsOneWidget);
+      expect(find.text('No ongoing quests'), findsOneWidget);
     });
 
     testWidgets('displays ongoing quest', (tester) async {

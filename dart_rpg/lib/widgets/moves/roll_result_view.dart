@@ -17,7 +17,9 @@ class RollResultView extends StatefulWidget {
   final Map<String, dynamic> rollResult;
   final VoidCallback onClose;
   final VoidCallback onRollAgain;
-  final Function(MoveRoll) onAddToJournal;
+  /// When null, the Add to Journal button is hidden (e.g. not editing, or
+  /// the roll was already inserted automatically).
+  final Function(MoveRoll)? onAddToJournal;
   final Function(OracleRoll)? onOracleRollAdded;
   final bool canBurnMomentum;
   final Function()? onBurnMomentum;
@@ -31,7 +33,7 @@ class RollResultView extends StatefulWidget {
     required this.rollResult,
     required this.onClose,
     required this.onRollAgain,
-    required this.onAddToJournal,
+    this.onAddToJournal,
     this.onOracleRollAdded,
     this.canBurnMomentum = false,
     this.onBurnMomentum,
@@ -99,176 +101,183 @@ class _RollResultViewState extends State<RollResultView> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text('${widget.move.name} Roll'),
-      content: SingleChildScrollView(
-        controller: _scrollController,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.move.description != null) ...[
-              MarkdownBody(
-                data: widget.move.description!,
-                styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-                  p: Theme.of(context).textTheme.bodyMedium,
-                ),
-                selectable: true,
-                softLineBreak: true,
-                onTapLink: (text, href, title) {
-                  final dataswornProvider = Provider.of<DataswornProvider>(context, listen: false);
-                  DataswornLinkParser.handleMarkdownLink(context, dataswornProvider, text, href, title);
-                },
-              ),
-              const SizedBox(height: 16),
-            ],
-            
-            if (widget.moveRoll.rollType == 'action_roll') ...[
-              _buildActionRollDetails(),
-            ] else if (widget.moveRoll.rollType == 'progress_roll') ...[
-              _buildProgressRollDetails(),
-            ] else ...[
-              _buildNoRollDetails(),
-            ],
-            
-            // Outcome
-            Row(
-              children: [
-                Text(
-                  'Outcome: ${widget.moveRoll.outcome.toUpperCase()}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: RollService.getOutcomeColor(widget.moveRoll.outcome),
+      // A definite width lets AlertDialog size this without asking the
+      // stats panel's LayoutBuilder for intrinsic dimensions (unsupported).
+      // AlertDialog still shrinks it to fit narrow screens.
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.move.description != null) ...[
+                MarkdownBody(
+                  data: widget.move.description!,
+                  styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                    p: Theme.of(context).textTheme.bodyMedium,
                   ),
+                  selectable: true,
+                  softLineBreak: true,
+                  onTapLink: (text, href, title) {
+                    final dataswornProvider = Provider.of<DataswornProvider>(context, listen: false);
+                    DataswornLinkParser.handleMarkdownLink(context, dataswornProvider, text, href, title);
+                  },
                 ),
-                if (widget.moveRoll.isMatch && 
-                    (widget.moveRoll.outcome.contains('strong hit') || widget.moveRoll.outcome.contains('miss'))) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    widget.moveRoll.outcome.contains('strong hit') 
-                        ? '(Something special happens!)' 
-                        : '(Something bad happens!)',
-                    style: TextStyle(
-                      fontStyle: FontStyle.italic,
-                      color: RollService.getMatchColor(widget.moveRoll.outcome),
-                    ),
-                  ),
-                ],
+                const SizedBox(height: 16),
               ],
-            ),
-            const SizedBox(height: 8),
             
-            // Find the matching outcome description
-            if (widget.moveRoll.outcome != 'performed') ...[
-              for (final outcome in widget.move.outcomes)
-                if (outcome.type == widget.moveRoll.outcome)
-                  MarkdownBody(
-                    data: outcome.description,
-                    styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-                      p: Theme.of(context).textTheme.bodyMedium,
+              if (widget.moveRoll.rollType == 'action_roll') ...[
+                _buildActionRollDetails(),
+              ] else if (widget.moveRoll.rollType == 'progress_roll') ...[
+                _buildProgressRollDetails(),
+              ] else ...[
+                _buildNoRollDetails(),
+              ],
+            
+              // Outcome
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Outcome: ${widget.moveRoll.outcome.toUpperCase()}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: RollService.getOutcomeColor(widget.moveRoll.outcome),
                     ),
-                    selectable: true,
-                    softLineBreak: true,
-                    onTapLink: (text, href, title) {
-                      final dataswornProvider = Provider.of<DataswornProvider>(context, listen: false);
-                      DataswornLinkParser.handleMarkdownLink(context, dataswornProvider, text, href, title);
-                    },
                   ),
-            ],
-            
-            // Burn Momentum button
-            if (widget.canBurnMomentum && widget.onBurnMomentum != null) ...[
-              const SizedBox(height: 16),
-              const Divider(),
-              const SizedBox(height: 8),
-              Center(
-                child: ElevatedButton.icon(
-                  icon: const Icon(Icons.local_fire_department),
-                  label: Text('Burn Momentum (${widget.rollResult['momentum']})'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.orange,
-                  ),
-                  onPressed: widget.onBurnMomentum,
-                ),
-              ),
-            ],
-            
-            // Momentum burned indicator
-            if (widget.rollResult['momentumBurned'] == true) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Momentum has been burned!',
-                style: TextStyle(
-                  color: Colors.orange,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text('New Momentum: ${widget.rollResult['momentum']}'),
-            ],
-            
-            // Add outcome oracle panel if appropriate
-            if (widget.onOracleRollAdded != null &&
-                (widget.move.hasOraclesForOutcome(widget.moveRoll.outcome) ||
-                 (widget.move.id == 'fe_runners/exploration/explore_the_system' &&
-                  widget.moveRoll.outcome == 'weak hit'))) ...[
-              const SizedBox(height: 16),
-              NotificationListener<SizeChangedLayoutNotification>(
-                onNotification: (_) {
-                  _scrollToBottom();
-                  return true;
-                },
-                child: SizeChangedLayoutNotifier(
-                  child: OutcomeOraclePanel(
-                    move: widget.move,
-                    outcome: widget.moveRoll.outcome,
-                    statUsed: widget.moveRoll.stat,
-                    onOracleRollAdded: widget.onOracleRollAdded!,
-                  ),
-                ),
-              ),
-            ],
-
-            // Inline stat adjustment
-            if (widget.character != null) ...[
-              const SizedBox(height: 16),
-              const Divider(),
-              InkWell(
-                onTap: () {
-                  setState(() {
-                    _showStats = !_showStats;
-                    if (_showStats) _takeSnapshot();
-                  });
-                  if (_showStats) _scrollToBottom();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Icon(
-                        _showStats ? Icons.expand_less : Icons.tune,
-                        size: 18,
-                        color: Theme.of(context).colorScheme.primary,
+                  if (widget.moveRoll.isMatch && 
+                      (widget.moveRoll.outcome.contains('strong hit') || widget.moveRoll.outcome.contains('miss'))) ...[
+                    Text(
+                      widget.moveRoll.outcome.contains('strong hit') 
+                          ? '(Something special happens!)' 
+                          : '(Something bad happens!)',
+                      style: TextStyle(
+                        fontStyle: FontStyle.italic,
+                        color: RollService.getMatchColor(widget.moveRoll.outcome),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Adjust Stats',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 8),
+            
+              // Find the matching outcome description
+              if (widget.moveRoll.outcome != 'performed') ...[
+                for (final outcome in widget.move.outcomes)
+                  if (outcome.type == widget.moveRoll.outcome)
+                    MarkdownBody(
+                      data: outcome.description,
+                      styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                        p: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      selectable: true,
+                      softLineBreak: true,
+                      onTapLink: (text, href, title) {
+                        final dataswornProvider = Provider.of<DataswornProvider>(context, listen: false);
+                        DataswornLinkParser.handleMarkdownLink(context, dataswornProvider, text, href, title);
+                      },
+                    ),
+              ],
+            
+              // Burn Momentum button
+              if (widget.canBurnMomentum && widget.onBurnMomentum != null) ...[
+                const SizedBox(height: 16),
+                const Divider(),
+                const SizedBox(height: 8),
+                Center(
+                  child: ElevatedButton.icon(
+                    icon: const Icon(Icons.local_fire_department),
+                    label: Text('Burn Momentum (${widget.rollResult['momentum']})'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.orange,
+                    ),
+                    onPressed: widget.onBurnMomentum,
+                  ),
+                ),
+              ],
+            
+              // Momentum burned indicator
+              if (widget.rollResult['momentumBurned'] == true) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Momentum has been burned!',
+                  style: TextStyle(
+                    color: Colors.orange,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text('New Momentum: ${widget.rollResult['momentum']}'),
+              ],
+            
+              // Add outcome oracle panel if appropriate
+              if (widget.onOracleRollAdded != null &&
+                  (widget.move.hasOraclesForOutcome(widget.moveRoll.outcome) ||
+                   (widget.move.id == 'fe_runners/exploration/explore_the_system' &&
+                    widget.moveRoll.outcome == 'weak hit'))) ...[
+                const SizedBox(height: 16),
+                NotificationListener<SizeChangedLayoutNotification>(
+                  onNotification: (_) {
+                    _scrollToBottom();
+                    return true;
+                  },
+                  child: SizeChangedLayoutNotifier(
+                    child: OutcomeOraclePanel(
+                      move: widget.move,
+                      outcome: widget.moveRoll.outcome,
+                      statUsed: widget.moveRoll.stat,
+                      onOracleRollAdded: widget.onOracleRollAdded!,
+                    ),
+                  ),
+                ),
+              ],
+
+              // Inline stat adjustment
+              if (widget.character != null) ...[
+                const SizedBox(height: 16),
+                const Divider(),
+                InkWell(
+                  onTap: () {
+                    setState(() {
+                      _showStats = !_showStats;
+                      if (_showStats) _takeSnapshot();
+                    });
+                    if (_showStats) _scrollToBottom();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _showStats ? Icons.expand_less : Icons.tune,
+                          size: 18,
                           color: Theme.of(context).colorScheme.primary,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Text(
+                          'Adjust Stats',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (_showStats)
-                CharacterKeyStatsPanel(
-                  character: widget.character!,
-                  useCompactMode: true,
-                  isEditable: true,
-                  onStatsChanged: _onStatsChanged,
-                ),
+                if (_showStats)
+                  CharacterKeyStatsPanel(
+                    character: widget.character!,
+                    useCompactMode: true,
+                    isEditable: true,
+                    onStatsChanged: _onStatsChanged,
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       actions: [
@@ -280,13 +289,15 @@ class _RollResultViewState extends State<RollResultView> {
           onPressed: widget.onRollAgain,
           child: const Text('Roll Again'),
         ),
-        TextButton(
-          onPressed: () {
-            widget.onAddToJournal(widget.moveRoll);
-            widget.onClose();
-          },
-          child: const Text('Add to Journal'),
-        ),
+        if (widget.onAddToJournal != null)
+          FilledButton.icon(
+            icon: const Icon(Icons.note_add),
+            label: const Text('Add to Journal'),
+            onPressed: () {
+              widget.onAddToJournal!(widget.moveRoll);
+              widget.onClose();
+            },
+          ),
       ],
     );
   }
@@ -295,7 +306,9 @@ class _RollResultViewState extends State<RollResultView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
               'Action Die: ${widget.rollResult['actionDie']}',
@@ -307,7 +320,6 @@ class _RollResultViewState extends State<RollResultView> {
                   : null,
             ),
             if (widget.rollResult['actionDieCanceled'] == true) ...[
-              const SizedBox(width: 8),
               const Text(
                 '(Canceled by negative momentum)',
                 style: TextStyle(color: Colors.red, fontSize: 12),
@@ -354,18 +366,19 @@ class _RollResultViewState extends State<RollResultView> {
   }
   
   Widget _buildNoRollDetails() {
-    return const Text(
+    return Text(
       'Move performed successfully',
-      style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue),
+      style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
     );
   }
   
   Widget _buildChallengeDice() {
-    return Row(
+    return Wrap(
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text('Challenge Dice: ${widget.moveRoll.challengeDice.join(' and ')}'),
         if (widget.moveRoll.isMatch) ...[
-          const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(

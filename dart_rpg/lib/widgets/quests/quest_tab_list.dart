@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import '../../models/character.dart';
 import '../../models/quest.dart';
@@ -38,10 +39,12 @@ class QuestTabList extends StatelessWidget {
       itemCount: quests.length,
       itemBuilder: (context, index) {
         final quest = quests[index];
-        final character = characters.firstWhere(
-          (c) => c.id == quest.characterId,
-          orElse: () => throw Exception('Character not found'),
-        );
+        // A quest's character may have been deleted (or lost its stats);
+        // show the quest anyway rather than crashing the whole list.
+        final character = characters.firstWhereOrNull(
+              (c) => c.id == quest.characterId,
+            ) ??
+            Character(id: quest.characterId, name: 'Unknown character');
         
         return QuestCard(
           quest: quest,

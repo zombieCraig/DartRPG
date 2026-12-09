@@ -45,6 +45,70 @@ void main() {
   }
 
   group('Game Screen Navigation', () {
+    testWidgets('uses a bottom NavigationBar on phones', (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(NavigationRail), findsNothing);
+    });
+
+    testWidgets('uses a NavigationRail on wide screens', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+
+      await tester.tap(find.text('Journal'));
+      await tester.pumpAndSettle();
+      final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+      expect(rail.selectedIndex, 0);
+    });
+
+    testWidgets('rail fits short landscape windows without overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(900, 320);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('crossing the breakpoint keeps the active tab state',
+        (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(buildApp(initialTabIndex: 3));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(Tab, 'Completed'));
+      await tester.pumpAndSettle();
+      TabController controller() =>
+          tester.widget<TabBar>(find.byType(TabBar)).controller!;
+      final before = controller().index;
+      expect(before, isNot(0));
+
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(controller().index, before);
+    });
+
     testWidgets('displays game name in app bar', (tester) async {
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();

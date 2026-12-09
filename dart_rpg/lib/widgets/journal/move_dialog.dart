@@ -14,6 +14,7 @@ import '../moves/move_details.dart';
 import '../moves/roll_result_view.dart';
 import '../common/search_text_field.dart';
 import '../common/app_snackbar.dart';
+import '../common/dialog_box.dart';
 
 /// A dialog for selecting and rolling moves in the journal entry screen.
 class MoveDialog {
@@ -89,7 +90,7 @@ class MoveDialog {
                 
                 return AlertDialog(
                   title: const Text('Moves'),
-                  content: SizedBox(
+                  content: DialogBox(
                     width: double.maxFinite,
                     height: 500,
                     child: Column(
@@ -402,7 +403,7 @@ class MoveDialog {
                   isEditing,
                 );
               },
-              onAddToJournal: (moveRoll) {
+              onAddToJournal: isEditing ? (moveRoll) {
                 // Insert the move roll text at the cursor position
                 if (isEditing) {
                   final formattedText = moveRoll.getFormattedText();
@@ -416,7 +417,7 @@ class MoveDialog {
                     duration: Duration(seconds: 2),
                   ),
                 );
-              },
+              } : null,
               onOracleRollAdded: (oracleRoll) {
                 // Add the oracle roll to the journal entry
                 onMoveRollAdded(MoveRoll(
@@ -624,7 +625,7 @@ class MoveDialog {
               isEditing,
             );
           },
-          onAddToJournal: (moveRoll) {
+          onAddToJournal: isEditing ? (moveRoll) {
             // Insert the move roll text at the cursor position
             if (isEditing) {
               final formattedText = moveRoll.getFormattedText();
@@ -638,7 +639,7 @@ class MoveDialog {
                 duration: Duration(seconds: 2),
               ),
             );
-          },
+          } : null,
           onOracleRollAdded: (oracleRoll) {
             // Add the oracle roll to the journal entry
             onMoveRollAdded(MoveRoll(
@@ -746,7 +747,7 @@ class MoveDialog {
                 isEditing,
               );
             },
-            onAddToJournal: (moveRoll) {
+            onAddToJournal: isEditing ? (moveRoll) {
               // Insert the move roll text at the cursor position
               if (isEditing) {
                 final formattedText = moveRoll.getFormattedText();
@@ -761,7 +762,7 @@ class MoveDialog {
                   duration: Duration(seconds: 2),
                 ),
               );
-            },
+            } : null,
             onOracleRollAdded: (oracleRoll) {
               // Add the oracle roll to the journal entry
               onMoveRollAdded(MoveRoll(

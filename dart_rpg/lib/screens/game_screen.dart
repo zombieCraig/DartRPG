@@ -31,6 +31,23 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   late int _selectedIndex;
+
+  /// Width at which the bottom bar becomes a side navigation rail.
+  static const double _railBreakpoint = 840;
+
+  /// Max width for list-style tabs so text and cards don't stretch across
+  /// wide monitors.
+  static const double _maxContentWidth = 1000;
+
+  static const _destinations = [
+    (icon: Icons.book_outlined, selectedIcon: Icons.book, label: 'Journal'),
+    (icon: Icons.person_outline, selectedIcon: Icons.person, label: 'Characters'),
+    (icon: Icons.place_outlined, selectedIcon: Icons.place, label: 'Locations'),
+    (icon: Icons.task_alt_outlined, selectedIcon: Icons.task_alt, label: 'Quests'),
+    (icon: Icons.menu_book_outlined, selectedIcon: Icons.menu_book, label: 'Reference'),
+  ];
+
+  void _selectTab(int index) => setState(() => _selectedIndex = index);
   
   @override
   void initState() {
@@ -120,49 +137,76 @@ class _GameScreenState extends State<GameScreen> {
               ),
             ],
           ),
-          body: Column(
-            children: [
-              const SaveFailureBanner(),
-              Expanded(child: _buildBody(context, game, gameProvider)),
-            ],
-          ),
-          bottomNavigationBar: BottomNavigationBar(
-            currentIndex: _selectedIndex,
-            onTap: (index) {
-              setState(() {
-                _selectedIndex = index;
-              });
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= _railBreakpoint;
+              // Keep the same Row structure at every width so crossing the
+              // breakpoint only adds/removes the rail and never recreates the
+              // active tab (which would reset its state, e.g. sub-tabs).
+              return Row(
+                children: [
+                  if (wide) ...[
+                    NavigationRail(
+                      selectedIndex: _selectedIndex,
+                      onDestinationSelected: _selectTab,
+                      labelType: NavigationRailLabelType.all,
+                      // Short landscape windows can't fit every destination.
+                      scrollable: true,
+                      destinations: [
+                        for (final d in _destinations)
+                          NavigationRailDestination(
+                            icon: Icon(d.icon),
+                            selectedIcon: Icon(d.selectedIcon),
+                            label: Text(d.label),
+                          ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                  ],
+                  Expanded(
+                    key: const ValueKey('game-content'),
+                    child: Column(
+                      children: [
+                        const SaveFailureBanner(),
+                        Expanded(child: _buildBody(context, game, gameProvider)),
+                      ],
+                    ),
+                  ),
+                ],
+              );
             },
-            type: BottomNavigationBarType.fixed,
-            items: const [
-              BottomNavigationBarItem(
-                icon: Icon(Icons.book),
-                label: 'Journal',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.person),
-                label: 'Characters',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.place),
-                label: 'Locations',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.task_alt),
-                label: 'Quests',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.menu_book),
-                label: 'Reference',
-              ),
-            ],
           ),
+          bottomNavigationBar: MediaQuery.sizeOf(context).width >= _railBreakpoint
+              ? null
+              : NavigationBar(
+                  selectedIndex: _selectedIndex,
+                  onDestinationSelected: _selectTab,
+                  destinations: [
+                    for (final d in _destinations)
+                      NavigationDestination(
+                        icon: Icon(d.icon),
+                        selectedIcon: Icon(d.selectedIcon),
+                        label: d.label,
+                      ),
+                  ],
+                ),
         );
       },
     );
   }
 
   Widget _buildBody(BuildContext context, Game game, GameProvider gameProvider) {
+    final tab = _buildTab(context, game, gameProvider);
+    if (_selectedIndex == 2) return tab; // Location graph uses full width
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+        child: tab,
+      ),
+    );
+  }
+
+  Widget _buildTab(BuildContext context, Game game, GameProvider gameProvider) {
     switch (_selectedIndex) {
       case 0:
         return JournalScreen(

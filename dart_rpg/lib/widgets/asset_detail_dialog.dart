@@ -5,6 +5,7 @@ import '../utils/asset_utils.dart';
 import '../providers/game_provider.dart';
 import '../utils/logging_service.dart';
 import 'asset_detail_card_widget.dart';
+import 'common/dialog_box.dart';
 
 class AssetDetailDialog extends StatefulWidget {
   final Asset asset;
@@ -48,7 +49,7 @@ class _AssetDetailDialogState extends State<AssetDetailDialog> {
     
     return AlertDialog(
       title: Text(widget.asset.name),
-      content: SizedBox(
+      content: DialogBox(
         width: double.maxFinite,
         height: 400,
         child: Column(

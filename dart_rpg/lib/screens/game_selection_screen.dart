@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/game_summary.dart';
 import '../providers/game_provider.dart';
 import '../transitions/navigation_service.dart';
 import 'loading_screen.dart';
@@ -110,7 +111,8 @@ class GameSelectionScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Selector<GameProvider, ({bool isLoading, String? error, int gamesCount})>(
+      body: Selector<GameProvider,
+          ({bool isLoading, String? error, int gamesCount})>(
         selector: (_, gp) => (
           isLoading: gp.isLoading,
           error: gp.error,
@@ -142,7 +144,8 @@ class GameSelectionScreen extends StatelessWidget {
                     _buildHeader(context),
                     const Text(
                       'No Games Found',
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                      style:
+                          TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 16),
@@ -175,138 +178,134 @@ class GameSelectionScreen extends StatelessWidget {
             );
           }
 
-          return Column(
-            children: [
-              _buildHeader(context),
-              Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Your Games',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                    ),
-                    ElevatedButton.icon(
-                      icon: const Icon(Icons.add),
-                      label: const Text('New Game'),
-                      onPressed: () {
-                        final navigationService = NavigationService();
-                        navigationService.navigateTo(
-                          context,
-                          const NewGameScreen(),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: gameProvider.gameSummaries.length,
-                  itemBuilder: (context, index) {
-                    final summary = gameProvider.gameSummaries[index];
-                    final isCurrentGame = gameProvider.currentGame?.id == summary.id;
-
-                    return Card(
-                      elevation: isCurrentGame ? 4 : 1,
-                      color: isCurrentGame ? Theme.of(context).colorScheme.primaryContainer : null,
-                      margin: const EdgeInsets.only(bottom: 16),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.all(16),
-                        title: Text(
-                          summary.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 18,
-                          ),
+          // One scrolling list (header included) so short or landscape
+          // windows never squeeze the game list; capped width on desktop.
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 800),
+              child: ListView(
+                children: [
+                  _buildHeader(context),
+                  Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Your Games',
+                          style: TextStyle(
+                              fontSize: 20, fontWeight: FontWeight.bold),
                         ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: 8),
-                            Text(
-                              'Last played: ${_formatDate(summary.lastPlayedAt)}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Sessions: ${summary.sessionCount}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Characters: ${summary.characterCount}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.delete),
-                              onPressed: () {
-                                _showDeleteConfirmation(context, gameProvider, summary.id, summary.name);
-                              },
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.play_arrow),
-                              onPressed: () async {
-                                await gameProvider.switchGame(summary.id);
-
-                                if (context.mounted) {
-                                  final hasMainCharacter = summary.hasMainCharacter;
-
-                                  final navigationService = NavigationService();
-                                  navigationService.replaceWith(
-                                    context,
-                                    LoadingScreen(
-                                      gameId: summary.id,
-                                      dataswornSource: summary.dataswornSource,
-                                      hasMainCharacter: hasMainCharacter,
-                                    ),
-                                  );
-                                }
-                              },
-                            ),
-                          ],
-                        ),
-                        onTap: () async {
-                          await gameProvider.switchGame(summary.id);
-
-                          if (context.mounted) {
-                            final hasMainCharacter = summary.hasMainCharacter;
-
+                        ElevatedButton.icon(
+                          icon: const Icon(Icons.add),
+                          label: const Text('New Game'),
+                          onPressed: () {
                             final navigationService = NavigationService();
-                            navigationService.replaceWith(
+                            navigationService.navigateTo(
                               context,
-                              LoadingScreen(
-                                gameId: summary.id,
-                                dataswornSource: summary.dataswornSource,
-                                hasMainCharacter: hasMainCharacter,
-                              ),
+                              const NewGameScreen(),
                             );
-                          }
-                        },
-                      ),
-                    );
-                  },
-                ),
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  for (final summary in gameProvider.gameSummaries)
+                    Builder(builder: (context) {
+                      final isCurrentGame =
+                          gameProvider.currentGame?.id == summary.id;
+
+                      return Card(
+                        elevation: isCurrentGame ? 4 : 1,
+                        color: isCurrentGame
+                            ? Theme.of(context).colorScheme.primaryContainer
+                            : null,
+                        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.all(16),
+                          title: Text(
+                            summary.name,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 8),
+                              Text(
+                                'Last played: ${_formatDate(summary.lastPlayedAt)}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Sessions: ${summary.sessionCount}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Characters: ${summary.characterCount}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.delete),
+                                tooltip: 'Delete game',
+                                onPressed: () {
+                                  _showDeleteConfirmation(context, gameProvider,
+                                      summary.id, summary.name);
+                                },
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.play_arrow),
+                                tooltip: 'Open game',
+                                onPressed: () => _openGame(context, summary),
+                              ),
+                            ],
+                          ),
+                          onTap: () => _openGame(context, summary),
+                        ),
+                      );
+                    }),
+                ],
               ),
-            ],
+            ),
           );
         },
+      ),
+    );
+  }
+
+  Future<void> _openGame(BuildContext context, GameSummary summary) async {
+    final gameProvider = context.read<GameProvider>();
+    await gameProvider.switchGame(summary.id);
+    if (!context.mounted) return;
+    NavigationService().replaceWith(
+      context,
+      LoadingScreen(
+        gameId: summary.id,
+        dataswornSource: summary.dataswornSource,
+        hasMainCharacter: summary.hasMainCharacter,
       ),
     );
   }
@@ -326,7 +325,8 @@ class GameSelectionScreen extends StatelessWidget {
       builder: (context) {
         return AlertDialog(
           title: const Text('Delete Game'),
-          content: Text('Are you sure you want to delete "$gameName"? This action cannot be undone.'),
+          content: Text(
+              'Are you sure you want to delete "$gameName"? This action cannot be undone.'),
           actions: [
             TextButton(
               onPressed: () {

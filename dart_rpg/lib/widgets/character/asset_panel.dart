@@ -5,6 +5,7 @@ import '../../providers/datasworn_provider.dart';
 import '../../widgets/asset_content_widget.dart';
 import '../../widgets/asset_detail_dialog.dart';
 import '../../utils/asset_utils.dart';
+import '../common/dialog_box.dart';
 
 /// A component for managing character assets.
 class AssetPanel extends StatelessWidget {
@@ -146,7 +147,7 @@ class AssetPanel extends StatelessWidget {
           builder: (context, setState) {
             return AlertDialog(
               title: const Text('Select Asset'),
-              content: SizedBox(
+              content: DialogBox(
                 width: double.maxFinite,
                 height: 400,
                 child: Column(

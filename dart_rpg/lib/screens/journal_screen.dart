@@ -324,7 +324,7 @@ class _JournalScreenState extends State<JournalScreen> {
                   child: MarkdownBody(
                     data: entry.content,
                     styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-                      p: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 16),
+                      p: Theme.of(context).textTheme.bodyMedium,
                       textAlign: WrapAlignment.start,
                     ),
                     softLineBreak: true,

@@ -60,8 +60,8 @@ class ConnectionTabList extends StatelessWidget {
         return ConnectionCard(
           connection: connection,
           character: character,
-          onProgressChanged: (value) {
-            connectionService.updateProgress(connection.id, value);
+          onTicksChanged: (ticks) {
+            connectionService.updateProgressTicks(connection.id, ticks);
           },
           onProgressRoll: () async {
             final result =

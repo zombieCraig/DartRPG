@@ -49,8 +49,8 @@ class QuestTabList extends StatelessWidget {
         return QuestCard(
           quest: quest,
           character: character,
-          onProgressChanged: (value) {
-            questService.updateProgress(quest.id, value);
+          onTicksChanged: (ticks) {
+            questService.updateProgressTicks(quest.id, ticks);
           },
           onProgressRoll: () async {
             final result = await questService.makeProgressRoll(quest.id);

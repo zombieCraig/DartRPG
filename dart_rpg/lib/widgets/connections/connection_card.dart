@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import '../../models/character.dart';
 import '../../models/connection.dart';
-import 'connection_progress_panel.dart';
+import '../common/ranked_progress_panel.dart';
 import 'connection_actions_panel.dart';
 
 /// A card for displaying a connection
 class ConnectionCard extends StatefulWidget {
   final Connection connection;
   final Character character;
-  final Function(int)? onProgressChanged;
+  final ValueChanged<int>? onTicksChanged;
   final VoidCallback? onProgressRoll;
   final VoidCallback? onAdvance;
   final VoidCallback? onDecrease;
@@ -22,7 +22,7 @@ class ConnectionCard extends StatefulWidget {
     super.key,
     required this.connection,
     required this.character,
-    this.onProgressChanged,
+    this.onTicksChanged,
     this.onProgressRoll,
     this.onAdvance,
     this.onDecrease,
@@ -142,9 +142,11 @@ class _ConnectionCardState extends State<ConnectionCard> {
               ),
 
               // Progress track (always visible)
-              ConnectionProgressPanel(
-                connection: widget.connection,
-                onProgressChanged: widget.onProgressChanged,
+              RankedProgressPanel(
+                rank: widget.connection.rank,
+                progressTicks: widget.connection.progressTicks,
+                rollLabel: 'Forge a Bond',
+                onTicksChanged: widget.onTicksChanged,
                 onProgressRoll: widget.onProgressRoll,
                 onAdvance: widget.onAdvance,
                 onDecrease: widget.onDecrease,

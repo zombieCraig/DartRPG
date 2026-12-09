@@ -120,9 +120,9 @@ class RouteService {
     }
   }
 
-  Future<bool> updateProgress(String routeId, int progress) async {
+  Future<bool> updateProgressTicks(String routeId, int ticks) async {
     try {
-      await gameProvider.updateRouteProgress(routeId, progress);
+      await gameProvider.updateRouteProgressTicks(routeId, ticks);
       return true;
     } catch (e) {
       LoggingService().error('Failed to update route progress',

@@ -116,9 +116,9 @@ class ConnectionService {
     }
   }
 
-  Future<bool> updateProgress(String connectionId, int progress) async {
+  Future<bool> updateProgressTicks(String connectionId, int ticks) async {
     try {
-      await gameProvider.updateConnectionProgress(connectionId, progress);
+      await gameProvider.updateConnectionProgressTicks(connectionId, ticks);
       return true;
     } catch (e) {
       LoggingService().error('Failed to update connection progress',

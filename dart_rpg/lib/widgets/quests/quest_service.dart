@@ -166,9 +166,9 @@ class QuestService {
   }
   
   /// Update quest progress
-  Future<bool> updateProgress(String questId, int progress) async {
+  Future<bool> updateProgressTicks(String questId, int ticks) async {
     try {
-      await gameProvider.updateQuestProgress(questId, progress);
+      await gameProvider.updateQuestProgressTicks(questId, ticks);
       return true;
     } catch (e) {
       LoggingService().error(

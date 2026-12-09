@@ -139,32 +139,39 @@ class _GameScreenState extends State<GameScreen> {
           ),
           body: LayoutBuilder(
             builder: (context, constraints) {
-              final content = Column(
-                children: [
-                  const SaveFailureBanner(),
-                  Expanded(child: _buildBody(context, game, gameProvider)),
-                ],
-              );
-              if (constraints.maxWidth < _railBreakpoint) return content;
-
-              // Wide screens (desktop/web/tablet landscape): side rail.
+              final wide = constraints.maxWidth >= _railBreakpoint;
+              // Keep the same Row structure at every width so crossing the
+              // breakpoint only adds/removes the rail and never recreates the
+              // active tab (which would reset its state, e.g. sub-tabs).
               return Row(
                 children: [
-                  NavigationRail(
-                    selectedIndex: _selectedIndex,
-                    onDestinationSelected: _selectTab,
-                    labelType: NavigationRailLabelType.all,
-                    destinations: [
-                      for (final d in _destinations)
-                        NavigationRailDestination(
-                          icon: Icon(d.icon),
-                          selectedIcon: Icon(d.selectedIcon),
-                          label: Text(d.label),
-                        ),
-                    ],
+                  if (wide) ...[
+                    NavigationRail(
+                      selectedIndex: _selectedIndex,
+                      onDestinationSelected: _selectTab,
+                      labelType: NavigationRailLabelType.all,
+                      // Short landscape windows can't fit every destination.
+                      scrollable: true,
+                      destinations: [
+                        for (final d in _destinations)
+                          NavigationRailDestination(
+                            icon: Icon(d.icon),
+                            selectedIcon: Icon(d.selectedIcon),
+                            label: Text(d.label),
+                          ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                  ],
+                  Expanded(
+                    key: const ValueKey('game-content'),
+                    child: Column(
+                      children: [
+                        const SaveFailureBanner(),
+                        Expanded(child: _buildBody(context, game, gameProvider)),
+                      ],
+                    ),
                   ),
-                  const VerticalDivider(width: 1),
-                  Expanded(child: content),
                 ],
               );
             },

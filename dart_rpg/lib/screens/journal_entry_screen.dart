@@ -19,6 +19,7 @@ import '../widgets/journal/autocomplete_system.dart';
 import '../widgets/oracles/oracle_dialog.dart';
 import '../widgets/character/dialogs/character_edit_dialog.dart';
 import 'quests_screen.dart';
+import '../widgets/common/app_snackbar.dart';
 
 // Custom intents for keyboard shortcuts
 class QuestsIntent extends Intent {
@@ -73,7 +74,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
     });
   }
   
-  // Controller for the RichTextEditor
+  // Controller for the journal entry editor
   final TextEditingController _editorController = TextEditingController();
   
   // Linked items manager
@@ -454,12 +455,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
 
   Future<void> _saveEntry() async {
     if (_content.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Cannot save an empty entry'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'Cannot save an empty entry', type: SnackType.error);
       return;
     }
 
@@ -491,12 +487,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
         });
 
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Journal entry updated'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        showAppSnackBar(context, 'Journal entry updated', type: SnackType.success);
       } else if (_createdEntryId != null) {
         // Update the entry that was already created by autosave
         final entry = gameProvider.currentSession!.entries.firstWhere(
@@ -557,12 +548,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error saving journal entry: ${e.toString()}'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'Error saving journal entry: ${e.toString()}', type: SnackType.error);
     }
   }
 
@@ -667,12 +653,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
   void _showRollMoveDialog(BuildContext context) {
     // Only show the dialog if we're in editing mode
     if (!_isEditing) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('You must be in edit mode to roll moves'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'You must be in edit mode to roll moves', type: SnackType.error);
       return;
     }
 
@@ -686,12 +667,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
   void _showRollOracleDialog(BuildContext context) {
     // Only show the dialog if we're in editing mode
     if (!_isEditing) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('You must be in edit mode to roll oracles'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'You must be in edit mode to roll oracles', type: SnackType.error);
       return;
     }
     
@@ -723,12 +699,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
   Future<void> _saveAndCreateNew() async {
     // First save the current entry
     if (_content.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Cannot save an empty entry'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'Cannot save an empty entry', type: SnackType.error);
       return;
     }
 
@@ -828,24 +799,14 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
       
       // Show confirmation
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Entry saved. Started new entry.'),
-          backgroundColor: Colors.green,
-        ),
-      );
+      showAppSnackBar(context, 'Entry saved. Started new entry.', type: SnackType.success);
 
       // Focus the editor
       _editorFocusNode.requestFocus();
 
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error saving journal entry: ${e.toString()}'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'Error saving journal entry: ${e.toString()}', type: SnackType.error);
     }
   }
   
@@ -854,12 +815,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
     final currentGame = gameProvider.currentGame;
     
     if (currentGame == null || currentGame.mainCharacter == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No main character found'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'No main character found', type: SnackType.error);
       return;
     }
     
@@ -885,7 +841,17 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
     }
     
     // Add keyboard shortcuts
-    return FocusableActionDetector(
+    // Intercept every pop (system back, browser back, Esc, swipe) while
+    // editing so the entry is saved before the screen closes.
+    return PopScope(
+      canPop: !_isEditing,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _isSavingBeforeExit) return;
+        await _saveBeforeExit();
+        if (!mounted) return;
+        Navigator.of(this.context).pop();
+      },
+      child: FocusableActionDetector(
       autofocus: true,
       shortcuts: {
         LogicalKeySet(LogicalKeyboardKey.control, LogicalKeyboardKey.keyQ): 
@@ -942,11 +908,8 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
           automaticallyImplyLeading: false,
           leading: widget.hideAppBarBackButton ? null : IconButton(
             icon: const Icon(Icons.arrow_back),
-            onPressed: () async {
-              await _saveBeforeExit();
-              if (!mounted) return;
-              Navigator.of(context).pop();
-            },
+            // maybePop routes through PopScope, which saves first
+            onPressed: () => Navigator.of(context).maybePop(),
           ),
           actions: [
             // Character edit icon - only show if there's a main character
@@ -1227,6 +1190,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
           },
         ),
       ),
+    ),
     );
   }
 }

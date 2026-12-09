@@ -198,8 +198,9 @@ void main() {
       // Verify the Oracle button is rendered
       expect(find.byIcon(Icons.casino), findsOneWidget);
       
-      // Verify the Move button and Combat button are rendered (both use sports_martial_arts icon)
-      expect(find.byIcon(Icons.sports_martial_arts), findsNWidgets(2));
+      // Verify the Move button and Combat button are rendered
+      expect(find.byIcon(Icons.sports_martial_arts), findsOneWidget);
+      expect(find.byIcon(Icons.gps_fixed), findsOneWidget);
     });
     
     testWidgets('Move button shows snackbar when clicked in view mode', (WidgetTester tester) async {

@@ -266,7 +266,15 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
       context: context,
       useSafeArea: false,
       builder: (context) => Dialog.fullscreen(
-        child: QuestsScreen(gameId: game.id),
+        // QuestsScreen has no AppBar of its own (it's normally a tab), so
+        // give the overlay a way out for touch users without a Back button.
+        child: Scaffold(
+          appBar: AppBar(
+            leading: const CloseButton(),
+            title: const Text('Quests'),
+          ),
+          body: QuestsScreen(gameId: game.id),
+        ),
       ),
     );
   }
@@ -275,6 +283,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
   void _startAutoSaveTimer() {
     // Cancel any existing timer
     _autoSaveTimer?.cancel();
+    _editRevision++;
     _setSaveStatus(_SaveStatus.unsaved);
     
     // Start a new timer that will save after 10 seconds of inactivity (increased from 2)
@@ -291,6 +300,10 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
 
   // Shown in the AppBar while editing so players know their work is safe.
   _SaveStatus _saveStatus = _SaveStatus.idle;
+
+  // Bumped on every edit so a save that finishes after newer edits arrived
+  // doesn't report them as saved.
+  int _editRevision = 0;
 
   void _setSaveStatus(_SaveStatus status) {
     if (!mounted || _saveStatus == status) return;
@@ -310,6 +323,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
     if (_isAutoSaving) return;
     
     _isAutoSaving = true;
+    final revisionAtStart = _editRevision;
     _setSaveStatus(_SaveStatus.saving);
 
     final stopwatch = Stopwatch()..start();
@@ -398,9 +412,13 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
         }
       }
       // GameProvider reports storage failures via saveFailure, not exceptions.
-      _setSaveStatus(gameProvider.saveFailure.value == null
-          ? _SaveStatus.saved
-          : _SaveStatus.failed);
+      if (gameProvider.saveFailure.value != null) {
+        _setSaveStatus(_SaveStatus.failed);
+      } else if (_editRevision == revisionAtStart) {
+        _setSaveStatus(_SaveStatus.saved);
+      } else {
+        _setSaveStatus(_SaveStatus.unsaved);
+      }
     } catch (e) {
       _setSaveStatus(_SaveStatus.failed);
       // Log errors during auto-save

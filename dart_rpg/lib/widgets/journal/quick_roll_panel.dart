@@ -9,7 +9,6 @@ import '../../models/journal_entry.dart';
 import '../../utils/dice_roller.dart';
 import '../../models/quest.dart';
 import '../../models/recent_move_entry.dart';
-import '../../providers/ai_config_provider.dart';
 import '../../providers/game_provider.dart';
 import '../../providers/datasworn_provider.dart';
 import '../../services/roll_service.dart';
@@ -559,9 +558,8 @@ class _QuickRollPanelState extends State<QuickRollPanel> {
     gameProvider.saveGame();
 
     // Handle Sentient AI trigger
-    final sentientAiTriggered = result['sentientAiTriggered'] as bool? ?? false;
-    if (sentientAiTriggered && game.aiConfig.sentientAiEnabled) {
-      _handleSentientAi(game, gameProvider, move);
+    if (result['sentientAiTriggered'] == true) {
+      SentientAiDialog.handleTrigger(context, onOutcome: widget.onInsertText);
     }
   }
 
@@ -910,40 +908,6 @@ class _QuickRollPanelState extends State<QuickRollPanel> {
                 }
               : null,
         );
-      },
-    );
-  }
-
-  Future<void> _handleSentientAi(dynamic game, GameProvider gameProvider, Move move) async {
-    final dataswornProvider = Provider.of<DataswornProvider>(context, listen: false);
-
-    if (game.aiConfig.sentientAiName == null && game.aiConfig.sentientAiPersona == null) {
-      final aiConfigProvider = Provider.of<AiConfigProvider>(context, listen: false);
-      final randomPersona = aiConfigProvider.getRandomAiPersona(dataswornProvider);
-      if (randomPersona != null) {
-        await aiConfigProvider.updateSentientAiPersona(randomPersona);
-      }
-    }
-
-    if (!mounted) return;
-    SentientAiDialog.show(
-      context: context,
-      aiName: game.aiConfig.sentientAiName,
-      aiPersona: game.aiConfig.sentientAiPersona,
-      aiImagePath: game.aiConfig.sentientAiImagePath,
-      onOracleSelected: (oracleKey, dataswornProvider) async {
-        final oracleResult = await SentientAiDialog.rollOnAiOracle(
-          oracleKey: oracleKey,
-          dataswornProvider: dataswornProvider,
-        );
-
-        if (oracleResult['success'] == true) {
-          final oracleRoll = oracleResult['oracleRoll'] as OracleRoll;
-          widget.onInsertText('\n\n**AI Outcome:** ${oracleRoll.result}\n\n');
-        }
-      },
-      onAskOraclePressed: () {
-        Navigator.pop(context);
       },
     );
   }

@@ -3,11 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/move.dart';
 import '../../models/journal_entry.dart';
-import '../../providers/ai_config_provider.dart';
 import '../../providers/game_provider.dart';
 import '../../providers/datasworn_provider.dart';
 import '../../services/roll_service.dart';
-import '../../screens/game_screen.dart';
 import '../sentient_ai_dialog.dart';
 import '../moves/move_list.dart';
 import '../moves/move_details.dart';
@@ -303,73 +301,12 @@ class MoveDialog {
     // Add the move roll to the journal entry
     onMoveRollAdded(moveRoll);
     
-    // Check if Sentient AI was triggered
-    final sentientAiTriggered = result['sentientAiTriggered'] as bool? ?? false;
-    
-    // If Sentient AI was triggered, show the dialog
-    if (sentientAiTriggered && game != null && game.aiConfig.sentientAiEnabled) {
-      // Check if we need to randomly select a persona
-      final dataswornProvider = Provider.of<DataswornProvider>(context, listen: false);
-      
-      // If both name and persona are null, randomly select a persona
-      final aiConfigProvider = Provider.of<AiConfigProvider>(context, listen: false);
-      if (game.aiConfig.sentientAiName == null && game.aiConfig.sentientAiPersona == null) {
-        final randomPersona = aiConfigProvider.getRandomAiPersona(dataswornProvider);
-        if (randomPersona != null) {
-          // Save the randomly selected persona
-          await aiConfigProvider.updateSentientAiPersona(randomPersona);
-        }
-      }
-      
-      // Show the Sentient AI dialog and await it before showing roll result
-      if (!context.mounted) return;
-      await SentientAiDialog.show(
-        context: context,
-        aiName: game.aiConfig.sentientAiName,
-        aiPersona: game.aiConfig.sentientAiPersona,
-        aiImagePath: game.aiConfig.sentientAiImagePath,
-        onOracleSelected: (oracleKey, dataswornProvider) async {
-          // Roll on the selected oracle - dataswornProvider is now passed from the dialog
-          final oracleResult = await SentientAiDialog.rollOnAiOracle(
-            oracleKey: oracleKey,
-            dataswornProvider: dataswornProvider,
-          );
-
-          if (oracleResult['success'] == true) {
-            final oracleRoll = oracleResult['oracleRoll'] as OracleRoll;
-
-            // Insert the oracle roll text at the cursor position
-            if (isEditing) {
-              final formattedText = '\n\n**AI Outcome:** ${oracleRoll.result}\n\n';
-              onInsertText(formattedText);
-            }
-
-            // Show confirmation
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('AI Outcome: ${oracleRoll.result}'),
-                duration: const Duration(seconds: 3),
-              ),
-            );
-          } else {
-            // Show error
-            if (!context.mounted) return;
-            showAppSnackBar(context, 'Error: ${oracleResult['error']}', type: SnackType.error, duration: const Duration(seconds: 3));
-          }
-        },
-        onAskOraclePressed: () {
-          // Navigate to the Oracles screen
-          final gameId = Provider.of<GameProvider>(context, listen: false).currentGame?.id;
-          Navigator.pop(context);
-          if (gameId != null && context.mounted) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (context) => GameScreen(gameId: gameId, initialTabIndex: 4, initialSubTabIndex: 1),
-              ),
-            );
-          }
+    // Sentient AI interrupts before the roll result is shown.
+    if (result['sentientAiTriggered'] == true) {
+      await SentientAiDialog.handleTrigger(
+        context,
+        onOutcome: (text) {
+          if (isEditing) onInsertText(text);
         },
       );
     }
@@ -529,73 +466,12 @@ class MoveDialog {
     // Add the move roll to the journal entry
     onMoveRollAdded(moveRoll);
     
-    // Check if Sentient AI was triggered
-    final sentientAiTriggered = result['sentientAiTriggered'] as bool? ?? false;
-    
-    // If Sentient AI was triggered, show the dialog
-    if (sentientAiTriggered && game != null && game.aiConfig.sentientAiEnabled) {
-      // Check if we need to randomly select a persona
-      final dataswornProvider = Provider.of<DataswornProvider>(context, listen: false);
-      
-      // If both name and persona are null, randomly select a persona
-      final aiConfigProvider = Provider.of<AiConfigProvider>(context, listen: false);
-      if (game.aiConfig.sentientAiName == null && game.aiConfig.sentientAiPersona == null) {
-        final randomPersona = aiConfigProvider.getRandomAiPersona(dataswornProvider);
-        if (randomPersona != null) {
-          // Save the randomly selected persona
-          await aiConfigProvider.updateSentientAiPersona(randomPersona);
-        }
-      }
-      
-      // Show the Sentient AI dialog and await it before showing roll result
-      if (!context.mounted) return;
-      await SentientAiDialog.show(
-        context: context,
-        aiName: game.aiConfig.sentientAiName,
-        aiPersona: game.aiConfig.sentientAiPersona,
-        aiImagePath: game.aiConfig.sentientAiImagePath,
-        onOracleSelected: (oracleKey, dataswornProvider) async {
-          // Roll on the selected oracle - dataswornProvider is now passed from the dialog
-          final oracleResult = await SentientAiDialog.rollOnAiOracle(
-            oracleKey: oracleKey,
-            dataswornProvider: dataswornProvider,
-          );
-
-          if (oracleResult['success'] == true) {
-            final oracleRoll = oracleResult['oracleRoll'] as OracleRoll;
-
-            // Insert the oracle roll text at the cursor position
-            if (isEditing) {
-              final formattedText = '\n\n**AI Outcome:** ${oracleRoll.result}\n\n';
-              onInsertText(formattedText);
-            }
-
-            // Show confirmation
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('AI Outcome: ${oracleRoll.result}'),
-                duration: const Duration(seconds: 3),
-              ),
-            );
-          } else {
-            // Show error
-            if (!context.mounted) return;
-            showAppSnackBar(context, 'Error: ${oracleResult['error']}', type: SnackType.error, duration: const Duration(seconds: 3));
-          }
-        },
-        onAskOraclePressed: () {
-          // Navigate to the Oracles screen
-          final gameId = Provider.of<GameProvider>(context, listen: false).currentGame?.id;
-          Navigator.pop(context);
-          if (gameId != null && context.mounted) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (context) => GameScreen(gameId: gameId, initialTabIndex: 4, initialSubTabIndex: 1),
-              ),
-            );
-          }
+    // Sentient AI interrupts before the roll result is shown.
+    if (result['sentientAiTriggered'] == true) {
+      await SentientAiDialog.handleTrigger(
+        context,
+        onOutcome: (text) {
+          if (isEditing) onInsertText(text);
         },
       );
     }

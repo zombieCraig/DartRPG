@@ -31,6 +31,9 @@ class MoveDialog {
     String searchQuery = '';
     String? selectedCategory;
     Move? selectedMove;
+    // The picker closes before the roll, so roll flows get the screen's
+    // context, which outlives it (dialogs, SnackBars, Sentient AI outcome).
+    final screenContext = context;
     
     showDialog(
       context: context,
@@ -148,7 +151,7 @@ class MoveDialog {
                                   onActionRoll: (move, stat, statValue, modifier) {
                                     Navigator.pop(context);
                                     _rollActionMove(
-                                      context, 
+                                      screenContext, 
                                       move, 
                                       stat, 
                                       statValue, 
@@ -161,7 +164,7 @@ class MoveDialog {
                                   onProgressRoll: (move, progressValue) {
                                     Navigator.pop(context);
                                     _rollProgressMove(
-                                      context, 
+                                      screenContext, 
                                       move, 
                                       progressValue, 
                                       onMoveRollAdded, 
@@ -172,7 +175,7 @@ class MoveDialog {
                                   onQuestRoll: (move, questId) {
                                     Navigator.pop(context);
                                     _rollQuestProgressMove(
-                                      context, 
+                                      screenContext, 
                                       move, 
                                       questId, 
                                       onMoveRollAdded, 
@@ -183,7 +186,7 @@ class MoveDialog {
                                   onNoRoll: (move) {
                                     Navigator.pop(context);
                                     _performNoRollMove(
-                                      context, 
+                                      screenContext, 
                                       move, 
                                       onMoveRollAdded, 
                                       onInsertText, 
@@ -270,6 +273,8 @@ class MoveDialog {
     Function(String text) onInsertText,
     bool isEditing,
   ) async {
+    // Builders below shadow `context`; Roll again needs this one.
+    final screenContext = context;
     final gameProvider = Provider.of<GameProvider>(context, listen: false);
     gameProvider.currentGame?.recordMoveUse(move.id, move.name, stat);
     unawaited(gameProvider.saveGame());
@@ -331,7 +336,7 @@ class MoveDialog {
               onRollAgain: () {
                 Navigator.pop(context);
                 _rollActionMove(
-                  context,
+                  screenContext,
                   move, 
                   stat, 
                   statValue, 
@@ -448,6 +453,8 @@ class MoveDialog {
     Function(String text) onInsertText,
     bool isEditing,
   ) async {
+    // Builders below shadow `context`; Roll again needs this one.
+    final screenContext = context;
     // Get the current game
     final gameProvider = Provider.of<GameProvider>(context, listen: false);
     gameProvider.currentGame?.recordMoveUse(move.id, move.name, null);
@@ -494,7 +501,7 @@ class MoveDialog {
           onRollAgain: () {
             Navigator.pop(context);
             _rollProgressMove(
-              context,
+              screenContext,
               move, 
               progressValue, 
               onMoveRollAdded, 
@@ -557,6 +564,8 @@ class MoveDialog {
     Function(String text) onInsertText,
     bool isEditing,
   ) async {
+    // Builders below shadow `context`; Roll again needs this one.
+    final screenContext = context;
     // Get the current game provider
     final gameProvider = Provider.of<GameProvider>(context, listen: false);
     gameProvider.currentGame?.recordMoveUse(move.id, move.name, null);
@@ -616,7 +625,7 @@ class MoveDialog {
             onRollAgain: () {
               Navigator.pop(context);
               _rollQuestProgressMove(
-                context, 
+                screenContext, 
                 move, 
                 questId, 
                 onMoveRollAdded, 

@@ -93,12 +93,16 @@ class SentientAiDialog extends StatefulWidget {
           oracleKey: oracleKey,
           dataswornProvider: dataswornProvider,
         );
-        if (!context.mounted) return;
+        // The caller's context may be gone by now (e.g. a picker dialog that
+        // closed before the roll), so deliver the outcome first and only use
+        // the context for the optional SnackBar.
         if (oracleResult['success'] == true) {
           final oracleRoll = oracleResult['oracleRoll'] as OracleRoll;
           onOutcome('\n\n**AI Outcome:** ${oracleRoll.result}\n\n');
-          showAppSnackBar(context, 'AI Outcome: ${oracleRoll.result}');
-        } else {
+          if (context.mounted) {
+            showAppSnackBar(context, 'AI Outcome: ${oracleRoll.result}');
+          }
+        } else if (context.mounted) {
           showAppSnackBar(context, 'Error: ${oracleResult['error']}',
               type: SnackType.error);
         }

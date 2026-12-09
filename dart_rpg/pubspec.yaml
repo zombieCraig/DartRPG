@@ -52,7 +52,6 @@ dependencies:
   
   # UI components
   flutter_markdown_plus: ^1.0.7
-  flutter_quill: ^11.2.0
   url_launcher: ^6.2.5
   package_info_plus: ^10.2.2
   
@@ -60,6 +59,7 @@ dependencies:
   file_picker: ^13.6.1
   image_picker: ^1.0.7
   graphview: ^1.2.0
+  material_ui: ^1.13.0
 
 dev_dependencies:
   flutter_test:

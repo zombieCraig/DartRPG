@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:provider/provider.dart';
 import '../../models/move.dart';
@@ -10,6 +10,7 @@ import 'action_roll_panel.dart';
 import 'progress_roll_panel.dart';
 import 'no_roll_panel.dart';
 import 'move_oracle_panel.dart';
+import '../common/legacy_material_bridge.dart';
 
 /// A widget for displaying the details of a move.
 class MoveDetails extends StatelessWidget {
@@ -93,7 +94,7 @@ class MoveDetails extends StatelessWidget {
           if (move.description != null) ...[
             MarkdownBody(
               data: move.description!,
-              styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+              styleSheet: markdownStyleSheetOf(context).copyWith(
                 p: Theme.of(context).textTheme.bodyMedium,
               ),
               selectable: true,
@@ -126,7 +127,7 @@ class MoveDetails extends StatelessWidget {
                     const SizedBox(height: 4),
                     MarkdownBody(
                       data: outcome.description,
-                      styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                      styleSheet: markdownStyleSheetOf(context).copyWith(
                         p: Theme.of(context).textTheme.bodyMedium,
                         textAlign: WrapAlignment.start,
                       ),

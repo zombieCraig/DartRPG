@@ -1,6 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import '../../providers/game_provider.dart';
@@ -12,6 +12,7 @@ import '../../models/journal_entry.dart';
 import '../../models/game.dart';
 import '../../utils/outcome_utils.dart';
 import '../../widgets/common/app_image_widget.dart';
+import '../common/legacy_material_bridge.dart';
 
 class JournalEntryViewer extends StatelessWidget {
   static final _characterRegex = RegExp(r'@(\w+)');
@@ -174,7 +175,7 @@ class JournalEntryViewer extends StatelessWidget {
       return SingleChildScrollView(
         child: MarkdownBody(
           data: content,
-          styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)),
+          styleSheet: markdownStyleSheetOf(context),
           softLineBreak: true,
         ),
       );
@@ -547,7 +548,7 @@ class JournalEntryViewer extends StatelessWidget {
                 if (description != null) ...[
                   MarkdownBody(
                     data: description,
-                    styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                    styleSheet: markdownStyleSheetOf(context).copyWith(
                       p: Theme.of(context).textTheme.bodyMedium,
                       textAlign: WrapAlignment.start,
                     ),

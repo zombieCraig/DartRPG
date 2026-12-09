@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../models/clock.dart';
 import '../../widgets/animated_clock_widget.dart';
 

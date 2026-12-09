@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../utils/logging_service.dart';
 import '../widgets/common/search_text_field.dart';

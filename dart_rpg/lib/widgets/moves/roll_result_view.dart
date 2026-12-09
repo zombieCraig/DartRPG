@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:provider/provider.dart';
 import '../../models/character.dart';
@@ -9,6 +9,7 @@ import '../../services/roll_service.dart';
 import '../../utils/datasworn_link_parser.dart';
 import '../character/panels/character_key_stats_panel.dart';
 import 'outcome_oracle_panel.dart';
+import '../common/legacy_material_bridge.dart';
 
 /// A widget for displaying the results of a move roll.
 class RollResultView extends StatefulWidget {
@@ -115,7 +116,7 @@ class _RollResultViewState extends State<RollResultView> {
               if (widget.move.description != null) ...[
                 MarkdownBody(
                   data: widget.move.description!,
-                  styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                  styleSheet: markdownStyleSheetOf(context).copyWith(
                     p: Theme.of(context).textTheme.bodyMedium,
                   ),
                   selectable: true,
@@ -170,7 +171,7 @@ class _RollResultViewState extends State<RollResultView> {
                   if (outcome.type == widget.moveRoll.outcome)
                     MarkdownBody(
                       data: outcome.description,
-                      styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                      styleSheet: markdownStyleSheetOf(context).copyWith(
                         p: Theme.of(context).textTheme.bodyMedium,
                       ),
                       selectable: true,

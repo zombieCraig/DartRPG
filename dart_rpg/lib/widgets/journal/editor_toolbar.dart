@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A toolbar for formatting actions in the journal entry editor.
 class EditorToolbar extends StatelessWidget {

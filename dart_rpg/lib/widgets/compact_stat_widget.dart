@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A more compact version of StatAdjusterWidget for mobile displays
 class CompactStatWidget extends StatelessWidget {

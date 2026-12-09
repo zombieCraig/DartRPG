@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:provider/provider.dart';
 import '../providers/settings_provider.dart';
+import '../widgets/common/legacy_material_bridge.dart';
 
 /// A screen to display the Fe-Runners Book Overview markdown document
 class BookOverviewScreen extends StatefulWidget {
@@ -51,7 +52,7 @@ class _BookOverviewScreenState extends State<BookOverviewScreen> {
               padding: const EdgeInsets.all(16.0),
               child: Markdown(
                 data: _markdownContent,
-                styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                styleSheet: markdownStyleSheetOf(context).copyWith(
                   p: TextStyle(
                     fontSize: settingsProvider.fontSize,
                     fontFamily: settingsProvider.fontFamily,

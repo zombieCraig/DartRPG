@@ -12,6 +12,7 @@ import '../../providers/image_manager_provider.dart';
 import '../../utils/logging_service.dart';
 import '../../screens/game_settings_screen.dart';
 import 'app_snackbar.dart';
+import 'dialog_box.dart';
 
 /// A dialog for picking images from different sources.
 class ImagePickerDialog extends StatefulWidget {
@@ -134,7 +135,7 @@ class _ImagePickerDialogState extends State<ImagePickerDialog> with SingleTicker
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Select Image'),
-      content: SizedBox(
+      content: DialogBox(
         width: 400,
         height: 400,
         child: Column(

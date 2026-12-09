@@ -9,6 +9,7 @@ import 'oracle_category_list.dart';
 import 'oracle_table_list.dart';
 import 'oracle_result_view.dart';
 import '../common/search_text_field.dart';
+import '../common/dialog_box.dart';
 
 /// A dialog for selecting and rolling on oracle tables.
 class OracleDialog {
@@ -79,7 +80,7 @@ class OracleDialog {
                 
                 return AlertDialog(
                   title: const Text('Oracle Tables'),
-                  content: SizedBox(
+                  content: DialogBox(
                     width: double.maxFinite,
                     height: 500,
                     child: Column(

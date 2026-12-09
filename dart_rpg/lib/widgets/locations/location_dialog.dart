@@ -43,10 +43,13 @@ class LocationDialog {
     await showDialog(
       context: context,
       builder: (context) {
+        final media = MediaQuery.of(context);
         return Dialog(
           child: Container(
             width: 400,
-            height: 500,
+            // Fit within the visible screen (small phones, open keyboard).
+            height: (media.size.height - media.viewInsets.bottom - 80)
+                .clamp(240.0, 500.0),
             padding: const EdgeInsets.all(16.0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -380,10 +383,13 @@ class LocationDialog {
     await showDialog(
       context: context,
       builder: (context) {
+        final media = MediaQuery.of(context);
         return Dialog(
           child: Container(
             width: 400,
-            height: 500,
+            // Fit within the visible screen (small phones, open keyboard).
+            height: (media.size.height - media.viewInsets.bottom - 80)
+                .clamp(240.0, 500.0),
             padding: const EdgeInsets.all(16.0),
             child: Column(
               mainAxisSize: MainAxisSize.min,

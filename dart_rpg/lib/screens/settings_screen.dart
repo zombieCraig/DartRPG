@@ -139,13 +139,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
-              SwitchListTile(
-                title: const Text('Dark Mode'),
-                subtitle: const Text('Use dark theme'),
-                value: settings.isDarkMode,
-                onChanged: (value) {
-                  settings.setDarkMode(value);
-                },
+              ListTile(
+                title: const Text('Theme'),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SegmentedButton<ThemeMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: ThemeMode.system,
+                        icon: Icon(Icons.brightness_auto),
+                        label: Text('System'),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.light,
+                        icon: Icon(Icons.light_mode),
+                        label: Text('Light'),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.dark,
+                        icon: Icon(Icons.dark_mode),
+                        label: Text('Dark'),
+                      ),
+                    ],
+                    selected: {settings.themeMode},
+                    onSelectionChanged: (selection) =>
+                        settings.setThemeMode(selection.first),
+                  ),
+                ),
               ),
               SwitchListTile(
                 title: const Text('Enable Tutorials'),
@@ -180,38 +200,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 trailing: Text(
                   settings.fontSize.toStringAsFixed(1),
                   style: TextStyle(fontSize: settings.fontSize),
-                ),
-              ),
-              
-              // Font family settings
-              ListTile(
-                title: const Text('Font Family'),
-                subtitle: DropdownButton<String>(
-                  value: settings.fontFamily,
-                  isExpanded: true,
-                  onChanged: (String? newValue) {
-                    if (newValue != null) {
-                      settings.setFontFamily(newValue);
-                    }
-                  },
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'Roboto',
-                      child: Text('Roboto'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'OpenSans',
-                      child: Text('Open Sans'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Lato',
-                      child: Text('Lato'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Montserrat',
-                      child: Text('Montserrat'),
-                    ),
-                  ],
                 ),
               ),
               

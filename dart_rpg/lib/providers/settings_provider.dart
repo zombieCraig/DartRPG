@@ -4,7 +4,7 @@ import '../utils/logging_service.dart';
 import '../transitions/transition_type.dart';
 
 class SettingsProvider extends ChangeNotifier {
-  bool _isDarkMode = false;
+  ThemeMode _themeMode = ThemeMode.system;
   double _fontSize = 16.0;
   String _fontFamily = 'Roboto';
   int _logLevel = 1; // Default to INFO level
@@ -26,9 +26,12 @@ class SettingsProvider extends ChangeNotifier {
     );
   }
   
-  bool get isDarkMode => _isDarkMode;
+  /// True when the app is explicitly set to dark mode (not following system).
+  bool get isDarkMode => _themeMode == ThemeMode.dark;
   double get fontSize => _fontSize;
   String get fontFamily => _fontFamily;
+
+  static const List<String> supportedFontFamilies = ['Roboto'];
   int get logLevel => _logLevel;
   bool get enableTutorials => _enableTutorials;
   
@@ -41,7 +44,7 @@ class SettingsProvider extends ChangeNotifier {
   // Screen transition getter
   TransitionType get transitionType => _transitionType;
   
-  ThemeMode get themeMode => _isDarkMode ? ThemeMode.dark : ThemeMode.light;
+  ThemeMode get themeMode => _themeMode;
   
   SettingsProvider() {
     _loadSettings();
@@ -49,9 +52,21 @@ class SettingsProvider extends ChangeNotifier {
   
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    _isDarkMode = prefs.getBool('isDarkMode') ?? false;
+    final storedMode = prefs.getString('themeMode');
+    if (storedMode != null) {
+      _themeMode = ThemeMode.values.firstWhere(
+        (m) => m.name == storedMode,
+        orElse: () => ThemeMode.system,
+      );
+    } else if (prefs.containsKey('isDarkMode')) {
+      // Migrate the old on/off dark mode setting
+      _themeMode = prefs.getBool('isDarkMode')! ? ThemeMode.dark : ThemeMode.light;
+    }
     _fontSize = prefs.getDouble('fontSize') ?? 16.0;
-    _fontFamily = prefs.getString('fontFamily') ?? 'Roboto';
+    // Only bundled/system fonts are supported; older builds offered fonts
+    // that were never bundled and silently fell back.
+    final storedFont = prefs.getString('fontFamily');
+    _fontFamily = supportedFontFamilies.contains(storedFont) ? storedFont! : 'Roboto';
     _logLevel = prefs.getInt('logLevel') ?? 1; // Default to INFO level
     _enableTutorials = prefs.getBool('enableTutorials') ?? true;
     
@@ -77,14 +92,17 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
   
-  Future<void> setDarkMode(bool value) async {
-    if (_isDarkMode == value) return;
-    
-    _isDarkMode = value;
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (_themeMode == mode) return;
+
+    _themeMode = mode;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('isDarkMode', value);
+    await prefs.setString('themeMode', mode.name);
     notifyListeners();
   }
+
+  Future<void> setDarkMode(bool value) =>
+      setThemeMode(value ? ThemeMode.dark : ThemeMode.light);
   
   Future<void> setFontSize(double value) async {
     if (_fontSize == value) return;
@@ -190,36 +208,27 @@ class SettingsProvider extends ChangeNotifier {
   }
   
   ThemeData getTheme(bool isDark) {
-    return isDark ? _getDarkTheme() : _getLightTheme();
-  }
-  
-  ThemeData _getLightTheme() {
-    return ThemeData(
+    final brightness = isDark ? Brightness.dark : Brightness.light;
+    final base = ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
       colorScheme: ColorScheme.fromSeed(
         seedColor: Colors.blue,
-        brightness: Brightness.light,
+        brightness: brightness,
       ),
       fontFamily: _fontFamily,
-      textTheme: TextTheme(
-        bodyMedium: TextStyle(fontSize: _fontSize),
-      ),
     );
-  }
-  
-  ThemeData _getDarkTheme() {
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: Colors.blue,
-        brightness: Brightness.dark,
-      ),
-      fontFamily: _fontFamily,
-      textTheme: TextTheme(
-        bodyMedium: TextStyle(fontSize: _fontSize),
-      ),
+    // Scale every text style, not just body text, by the user's font size
+    // preference. The setting is the body text size; Material 3 bodyMedium
+    // is 14, so scale relative to that (the default of 16 keeps body text
+    // the same size it has always been).
+    // ThemeData's text themes carry colors but no sizes (those come from
+    // the typography geometry at runtime), so merge the geometry in first.
+    final factor = _fontSize / 14.0;
+    final geometry = Typography.material2021().englishLike;
+    return base.copyWith(
+      textTheme: geometry.merge(base.textTheme).apply(fontSizeFactor: factor),
+      primaryTextTheme:
+          geometry.merge(base.primaryTextTheme).apply(fontSizeFactor: factor),
     );
   }
 }

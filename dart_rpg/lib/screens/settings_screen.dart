@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -21,6 +22,22 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   String _appVersion = '';
+
+  // Developer options are always shown in debug builds. In release builds
+  // they are revealed by tapping the version number 7 times.
+  bool _showDeveloperOptions = kDebugMode;
+  int _versionTapCount = 0;
+
+  void _onVersionTapped() {
+    if (_showDeveloperOptions) return;
+    _versionTapCount++;
+    if (_versionTapCount >= 7) {
+      setState(() => _showDeveloperOptions = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Developer options enabled')),
+      );
+    }
+  }
   
   @override
   void initState() {
@@ -38,7 +55,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       LoggingService().error('Failed to load app info: $e', tag: 'SettingsScreen');
       setState(() {
-        _appVersion = '0.0.2'; // Fallback to a default version if loading fails
+        _appVersion = 'unknown';
       });
     }
   }
@@ -297,7 +314,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 
-                // Animation preview options
+                // Animation preview options (developer only)
+                if (_showDeveloperOptions) ...[
                 const Text(
                   'Preview Animations',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
@@ -317,9 +335,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     );
                   },
                 ),
+                ],
                 
               ],
               
+              if (_showDeveloperOptions) ...[
               const Divider(),
               
               // Developer options
@@ -370,6 +390,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   );
                 },
               ),
+              ],
               
               const Divider(),
               
@@ -382,6 +403,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ListTile(
                 title: const Text('Fe-Runners Solo RPG'),
                 subtitle: Text('Version $_appVersion'),
+                onTap: _onVersionTapped,
               ),
               ListTile(
                 title: const Text('Changelog'),

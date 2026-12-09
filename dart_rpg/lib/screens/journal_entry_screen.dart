@@ -107,6 +107,14 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _gameProvider = Provider.of<GameProvider>(context, listen: false);
+  }
+
+  GameProvider? _gameProvider;
+
+  @override
   void dispose() {
     _autoSaveTimer?.cancel();
     // Fire-and-forget save for any remaining unsaved content (e.g., system back button)
@@ -124,7 +132,9 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
     _autoSaveTimer?.cancel();
 
     try {
-      final gameProvider = Provider.of<GameProvider>(context, listen: false);
+      // Cached: context lookups aren't allowed once the screen is disposing.
+      final gameProvider = _gameProvider;
+      if (gameProvider == null) return;
       final currentSession = gameProvider.currentSession;
       if (currentSession == null) return;
 
@@ -193,7 +203,9 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
     if (!_isEditing || _content.isEmpty) return;
 
     try {
-      final gameProvider = Provider.of<GameProvider>(context, listen: false);
+      // Cached: context lookups aren't allowed once the screen is disposing.
+      final gameProvider = _gameProvider;
+      if (gameProvider == null) return;
       final currentSession = gameProvider.currentSession;
       if (currentSession == null) return;
 
@@ -876,13 +888,12 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
     // Add keyboard shortcuts
     // Intercept every pop (system back, browser back, Esc, swipe) while
     // editing so the entry is saved before the screen closes.
+    // Never block the pop: canPop: false would disable the iOS back-swipe
+    // (including Flutter web on iOS). Save as the route leaves instead; the
+    // edits are applied to the entry synchronously before any await.
     return PopScope(
-      canPop: !_isEditing,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop || _isSavingBeforeExit) return;
-        await _saveBeforeExit();
-        if (!mounted) return;
-        Navigator.of(this.context).pop();
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) unawaited(_saveBeforeExit());
       },
       child: FocusableActionDetector(
       autofocus: true,
@@ -941,7 +952,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
           automaticallyImplyLeading: false,
           leading: widget.hideAppBarBackButton ? null : IconButton(
             icon: const Icon(Icons.arrow_back),
-            // maybePop routes through PopScope, which saves first
+            // Popping triggers PopScope, which saves the entry
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           actions: [

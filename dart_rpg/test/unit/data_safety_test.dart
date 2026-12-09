@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dart_rpg/models/clock.dart';
@@ -241,7 +242,7 @@ void main() {
       await provider.createGame('Before');
       final game = provider.currentGame!;
       game.name = 'After';
-      provider.persistAndNotify(); // debounced, still pending
+      unawaited(provider.persistAndNotify()); // debounced, still pending
 
       provider.dispose();
       for (var i = 0; i < 10; i++) {

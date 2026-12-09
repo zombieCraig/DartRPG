@@ -3,6 +3,39 @@ import 'package:dart_rpg/utils/datasworn_parser.dart';
 
 void main() {
   group('DataswornParser', () {
+    test('keeps direct tables when every nested collection is empty', () {
+      final datasworn = {
+        'oracles': {
+          'cat': {
+            'type': 'oracle_collection',
+            'name': 'Category',
+            'contents': {
+              'direct': {
+                'type': 'oracle_rollable',
+                'name': 'Direct Table',
+                'dice': '1d6',
+                'rows': [
+                  {'roll': {'min': 1, 'max': 6}, 'text': 'Only result'},
+                ],
+              },
+            },
+            'collections': {
+              'empty': {
+                'type': 'oracle_collection',
+                'name': 'Empty',
+                'contents': <String, dynamic>{},
+              },
+            },
+          },
+        },
+      };
+
+      final categories = DataswornParser.parseOracles(datasworn);
+
+      expect(categories, hasLength(1));
+      expect(categories.single.tables.single.name, 'Direct Table');
+    });
+
     test('parseOracles handles categories with collections', () {
       // Create a mock JSON structure that mimics the structure of the actual JSON file
       final mockJson = {

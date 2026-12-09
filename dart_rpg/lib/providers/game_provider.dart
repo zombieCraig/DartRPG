@@ -384,7 +384,10 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       // Save the current game's JSON (API keys are excluded by toJson)
       final jsonString = _currentGame!.toJsonString();
 
-      await prefs.setString('game_${_currentGame!.id}', jsonString);
+      await _checkedWrite(
+        prefs.setString('game_${_currentGame!.id}', jsonString),
+        'game_${_currentGame!.id}',
+      );
       await ApiKeyStore.save(_currentGame!.aiConfig.aiApiKeys);
       LoggingService().debug(
         'Saved game to SharedPreferences: ${_currentGame!.name} (ID: ${_currentGame!.id}) - JSON length: ${jsonString.length}',
@@ -425,6 +428,14 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
     }
   }
 
+  /// SharedPreferences can report a failed write by returning false rather
+  /// than throwing; turn that into an exception so callers can react.
+  static Future<void> _checkedWrite(Future<bool> write, String key) async {
+    if (!await write) {
+      throw StorageWriteException(key);
+    }
+  }
+
   static String _describeSaveError(Object e) {
     final text = e.toString();
     if (text.contains('QuotaExceeded') || text.contains('quota')) {
@@ -455,7 +466,7 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
         final keys = GameMigrations.extractLegacyApiKeys(json);
         if (keys.isNotEmpty) await ApiKeyStore.mergeMissing(keys);
         json.remove('aiApiKeys');
-        await prefs.setString(key, jsonEncode(json));
+        await _checkedWrite(prefs.setString(key, jsonEncode(json)), key);
       } catch (e) {
         LoggingService().warning(
           'Could not migrate API keys for game ${summary.id}: $e',
@@ -469,10 +480,13 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
   Future<void> _saveSummaries([SharedPreferences? prefsArg]) async {
     final prefs = prefsArg ?? await SharedPreferences.getInstance();
     final gameIds = _gameSummaries.map((s) => s.id).toList();
-    await prefs.setStringList('gameIds', gameIds);
-    await prefs.setString(
+    await _checkedWrite(prefs.setStringList('gameIds', gameIds), 'gameIds');
+    await _checkedWrite(
+      prefs.setString(
+        'gameSummaries',
+        GameSummary.listToJsonString(_gameSummaries),
+      ),
       'gameSummaries',
-      GameSummary.listToJsonString(_gameSummaries),
     );
     LoggingService().debug(
       'Saved ${_gameSummaries.length} game summaries',
@@ -1100,7 +1114,7 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
         await _applyStoredApiKeys(game);
         final key = 'game_${game.id}';
         written.add(key);
-        await prefs.setString(key, game.toJsonString());
+        await _checkedWrite(prefs.setString(key, game.toJsonString()), key);
         _gameSummaries.add(GameSummary.fromGame(game));
       }
       await _saveSummaries(prefs);
@@ -1131,4 +1145,13 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
     await _saveCurrentGame();
     return _currentGame;
   }
+}
+
+/// A storage write that reported failure (returned false) without throwing.
+class StorageWriteException implements Exception {
+  const StorageWriteException(this.key);
+  final String key;
+
+  @override
+  String toString() => 'Storage refused to save "$key"';
 }

@@ -14,14 +14,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 /// In-memory prefs store that fails writes to one key, to simulate storage
-/// filling up part-way through an import.
+/// filling up part-way through an import. Platforms report failure either by
+/// throwing or by returning false.
 class _FailingStore extends InMemorySharedPreferencesStore {
-  _FailingStore(this.failKey) : super.empty();
+  _FailingStore(this.failKey, {required this.throws}) : super.empty();
   final String failKey;
+  final bool throws;
 
   @override
-  Future<bool> setValue(String valueType, String key, Object value) {
-    if (key == 'flutter.$failKey') throw Exception('QuotaExceededError');
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == 'flutter.$failKey') {
+      if (throws) throw Exception('QuotaExceededError');
+      return false;
+    }
     return super.setValue(valueType, key, value);
   }
 }
@@ -88,8 +93,10 @@ void main() {
 
     test('imports a single game export', () async {
       final source = Game(name: 'Run', id: 'g1')
-        ..quests.add(Quest(title: 'Q', characterId: 'c', rank: QuestRank.dangerous))
-        ..clocks.add(Clock(title: 'Heat', segments: 4, type: ClockType.tension));
+        ..quests
+            .add(Quest(title: 'Q', characterId: 'c', rank: QuestRank.dangerous))
+        ..clocks
+            .add(Clock(title: 'Heat', segments: 4, type: ClockType.tension));
 
       final imported =
           await provider.importFromJsonString(source.toJsonString());
@@ -102,7 +109,8 @@ void main() {
 
     test('ID collision keeps all data under a new ID', () async {
       final source = Game(name: 'Run', id: 'g1')
-        ..quests.add(Quest(title: 'Q', characterId: 'c', rank: QuestRank.dangerous))
+        ..quests
+            .add(Quest(title: 'Q', characterId: 'c', rank: QuestRank.dangerous))
         ..clocks.add(Clock(title: 'Heat', segments: 4, type: ClockType.tension))
         ..selectedTruths['t'] = 'a';
       await provider.importFromJsonString(source.toJsonString());
@@ -163,36 +171,40 @@ void main() {
       expect(prefs.getString('game_a'), isNull);
     });
 
-    test('a write failure part-way through rolls back the whole import',
-        () async {
-      final original = SharedPreferencesStorePlatform.instance;
-      addTearDown(() {
-        SharedPreferencesStorePlatform.instance = original;
+    for (final throws in [true, false]) {
+      test(
+          'a write failure part-way through rolls back the whole import '
+          '(${throws ? 'throws' : 'returns false'})', () async {
+        final original = SharedPreferencesStorePlatform.instance;
+        addTearDown(() {
+          SharedPreferencesStorePlatform.instance = original;
+          SharedPreferences.resetStatic();
+        });
+        SharedPreferencesStorePlatform.instance =
+            _FailingStore('game_b', throws: throws);
         SharedPreferences.resetStatic();
-      });
-      SharedPreferencesStorePlatform.instance = _FailingStore('game_b');
-      SharedPreferences.resetStatic();
 
-      final backup = jsonEncode({
-        'format': GameProvider.backupFormat,
-        'formatVersion': GameProvider.backupFormatVersion,
-        'games': [
-          Game(name: 'A', id: 'a').toJson(),
-          Game(name: 'B', id: 'b').toJson(),
-        ],
-      });
+        final backup = jsonEncode({
+          'format': GameProvider.backupFormat,
+          'formatVersion': GameProvider.backupFormatVersion,
+          'games': [
+            Game(name: 'A', id: 'a').toJson(),
+            Game(name: 'B', id: 'b').toJson(),
+          ],
+        });
 
-      await expectLater(provider.importFromJsonString(backup), throwsException);
-      expect(provider.gameSummaries, isEmpty);
-      expect(provider.currentGame, isNull);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('game_a'), isNull);
-    });
+        await expectLater(
+            provider.importFromJsonString(backup), throwsException);
+        expect(provider.gameSummaries, isEmpty);
+        expect(provider.currentGame, isNull);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('game_a'), isNull);
+      });
+    }
 
     test('backup of legacy games keeps every game\'s API keys', () async {
       final a = legacyGameJson(id: 'a')..['aiApiKeys'] = {'openai': 'sk-a'};
-      final b = legacyGameJson(id: 'b')
-        ..['aiApiKeys'] = {'anthropic': 'sk-b'};
+      final b = legacyGameJson(id: 'b')..['aiApiKeys'] = {'anthropic': 'sk-b'};
       final backup = jsonEncode({
         'format': GameProvider.backupFormat,
         'formatVersion': GameProvider.backupFormatVersion,
@@ -316,7 +328,8 @@ void main() {
       async.elapse(GameProvider.saveDebounce * 2);
 
       String? value = 'unset';
-      SharedPreferences.getInstance().then((p) => value = p.getString('game_$id'));
+      SharedPreferences.getInstance()
+          .then((p) => value = p.getString('game_$id'));
       async.flushMicrotasks();
       expect(value, isNull);
     });

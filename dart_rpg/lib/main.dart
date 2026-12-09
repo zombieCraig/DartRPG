@@ -25,7 +25,7 @@ class MyApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => SettingsProvider()),
-        ChangeNotifierProvider(create: (_) => GameProvider()),
+        ChangeNotifierProvider(create: (_) => GameProvider()..attachLifecycleFlush()),
         ChangeNotifierProxyProvider<GameProvider, AiConfigProvider>(
           create: (context) => AiConfigProvider(context.read<GameProvider>()),
           update: (_, gameProvider, previous) => previous!..update(gameProvider),

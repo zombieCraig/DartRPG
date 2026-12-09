@@ -13,6 +13,7 @@ import 'quest.dart';
 import 'connection.dart';
 import 'faction.dart';
 import 'network_route.dart';
+import 'game_migrations.dart';
 
 class Game {
   final String id;
@@ -121,6 +122,7 @@ class Game {
 
   Map<String, dynamic> toJson() {
     final json = {
+      'schemaVersion': GameMigrations.currentSchemaVersion,
       'id': id,
       'name': name,
       'createdAt': createdAt.toIso8601String(),
@@ -149,7 +151,12 @@ class Game {
     return json;
   }
 
-  factory Game.fromJson(Map<String, dynamic> json) {
+  factory Game.fromJson(Map<String, dynamic> rawJson) {
+    // Older saves embedded API keys; keep them in memory so GameProvider can
+    // move them to the app-wide key store, but never write them back.
+    final legacyApiKeys = GameMigrations.extractLegacyApiKeys(rawJson);
+    final json = GameMigrations.migrate(rawJson);
+
     final List<Character> characters = (json['characters'] as List)
         .map((c) => Character.fromJson(c))
         .toList();
@@ -213,7 +220,7 @@ class Game {
       recentMoves: (json['recentMoves'] as List?)
           ?.map((r) => RecentMoveEntry.fromJson(r))
           .toList() ?? [],
-      aiConfig: AiConfig.fromJson(json),
+      aiConfig: AiConfig.fromJson(json)..aiApiKeys.addAll(legacyApiKeys),
       selectedTruths: _parseSelectedTruths(json['selectedTruths']),
     );
   }

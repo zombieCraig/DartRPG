@@ -5,6 +5,7 @@ import '../transitions/navigation_service.dart';
 import 'loading_screen.dart';
 import 'new_game_screen.dart';
 import 'settings_screen.dart';
+import '../widgets/common/app_snackbar.dart';
 
 class GameSelectionScreen extends StatelessWidget {
   const GameSelectionScreen({super.key});
@@ -42,6 +43,43 @@ class GameSelectionScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _importGame(BuildContext context) async {
+    final gameProvider = context.read<GameProvider>();
+    try {
+      final game = await gameProvider.importGame();
+      if (game == null || !context.mounted) return;
+      NavigationService().replaceWith(
+        context,
+        LoadingScreen(
+          gameId: game.id,
+          dataswornSource: game.dataswornSource,
+          hasMainCharacter: gameProvider.currentGame?.mainCharacter != null,
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        showAppSnackBar(context, 'Import failed: $e', type: SnackType.error);
+      }
+    }
+  }
+
+  Future<void> _backupAllGames(BuildContext context) async {
+    try {
+      final result = await context.read<GameProvider>().exportAllGames();
+      if (result != null && context.mounted) {
+        showAppSnackBar(
+          context,
+          'Backup saved to ${result.locationDescription}',
+          type: SnackType.success,
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        showAppSnackBar(context, 'Backup failed: $e', type: SnackType.error);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -49,6 +87,16 @@ class GameSelectionScreen extends StatelessWidget {
         title: const Text('Select Game'),
         automaticallyImplyLeading: false,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.upload_file),
+            tooltip: 'Import game or backup',
+            onPressed: () => _importGame(context),
+          ),
+          IconButton(
+            icon: const Icon(Icons.backup),
+            tooltip: 'Back up all games',
+            onPressed: () => _backupAllGames(context),
+          ),
           IconButton(
             icon: const Icon(Icons.settings),
             tooltip: 'Settings',
@@ -119,26 +167,7 @@ class GameSelectionScreen extends StatelessWidget {
                     OutlinedButton.icon(
                       icon: const Icon(Icons.upload_file),
                       label: const Text('Import Game'),
-                      onPressed: () async {
-                        final game = await gameProvider.importGame();
-                        if (game != null && context.mounted) {
-                          // Check if there's a main character
-                          final hasMainCharacter = gameProvider.currentGame?.mainCharacter != null;
-                          
-                          // If there's a main character, start with Journal tab (0)
-                          // Otherwise, start with Characters tab (1)
-                          
-                          final navigationService = NavigationService();
-                          navigationService.replaceWith(
-                            context,
-                            LoadingScreen(
-                              gameId: game.id,
-                              dataswornSource: game.dataswornSource,
-                              hasMainCharacter: hasMainCharacter,
-                            ),
-                          );
-                        }
-                      },
+                      onPressed: () => _importGame(context),
                     ),
                   ],
                 ),

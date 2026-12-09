@@ -34,6 +34,9 @@ class MockGameProvider extends ChangeNotifier implements GameProvider {
   @override
   Future<void> saveGame() async {}
 
+  @override
+  final ValueNotifier<String?> saveFailure = ValueNotifier<String?>(null);
+
   /// Set the current game for testing.
   void setCurrentGameForTest(Game game) {
     _currentGame = game;

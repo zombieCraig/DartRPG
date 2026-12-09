@@ -102,7 +102,7 @@ class ConditionMeterWidget extends StatelessWidget {
     // Roll 2d10 (challenge dice) + 1d6 + current value
     final d6Roll = DiceRoller.rollDie(6);
     final challengeDice = DiceRoller.rollDice(2, 10);
-    final actionValue = d6Roll + control.valueAsInt;
+    final actionValue = (d6Roll + control.valueAsInt).clamp(0, 10);
     
     // Determine outcome
     final strongHit = actionValue > challengeDice[0] && actionValue > challengeDice[1];

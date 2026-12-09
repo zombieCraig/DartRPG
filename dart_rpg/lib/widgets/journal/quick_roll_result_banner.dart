@@ -131,7 +131,7 @@ class _QuickRollResultBannerState extends State<QuickRollResultBanner> {
               Text(
                 'd6(${widget.moveRoll.actionDie}) + ${widget.moveRoll.stat ?? "?"}(${widget.moveRoll.statValue ?? 0})'
                 '${widget.moveRoll.modifier != null && widget.moveRoll.modifier != 0 ? " + ${widget.moveRoll.modifier}" : ""}'
-                ' = ${widget.rollResult['actionValue'] ?? (widget.moveRoll.actionDie + (widget.moveRoll.statValue ?? 0) + (widget.moveRoll.modifier ?? 0))}',
+                ' = ${widget.rollResult['actionValue'] ?? (widget.moveRoll.actionDie + (widget.moveRoll.statValue ?? 0) + (widget.moveRoll.modifier ?? 0)).clamp(0, 10)}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               Text(

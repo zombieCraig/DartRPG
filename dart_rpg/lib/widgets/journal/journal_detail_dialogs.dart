@@ -57,7 +57,7 @@ class JournalDetailDialogs {
                     const SizedBox(height: 4),
                     Text('Stat: ${moveRoll.stat} (${moveRoll.statValue})'),
                     const SizedBox(height: 4),
-                    Text('Total Action Value: ${moveRoll.actionDie + moveRoll.statValue!}'),
+                    Text('Total Action Value: ${(moveRoll.actionDie + moveRoll.statValue!).clamp(0, 10)}'),
                   ],
 
                   if (moveRoll.modifier != null && moveRoll.modifier != 0) ...[

@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import '../../models/character.dart';
 import '../../models/location.dart';
 import '../../models/network_route.dart';
-import 'route_progress_panel.dart';
+import '../common/ranked_progress_panel.dart';
 import 'route_actions_panel.dart';
 
 /// A card for displaying a network route
 class RouteCard extends StatefulWidget {
   final NetworkRoute route;
   final Character character;
-  final Function(int)? onProgressChanged;
+  final ValueChanged<int>? onTicksChanged;
   final VoidCallback? onProgressRoll;
   final VoidCallback? onAdvance;
   final VoidCallback? onDecrease;
@@ -23,7 +23,7 @@ class RouteCard extends StatefulWidget {
     super.key,
     required this.route,
     required this.character,
-    this.onProgressChanged,
+    this.onTicksChanged,
     this.onProgressRoll,
     this.onAdvance,
     this.onDecrease,
@@ -185,9 +185,11 @@ class _RouteCardState extends State<RouteCard> {
               ),
 
               // Progress track (always visible)
-              RouteProgressPanel(
-                route: widget.route,
-                onProgressChanged: widget.onProgressChanged,
+              RankedProgressPanel(
+                rank: widget.route.rank,
+                progressTicks: widget.route.progressTicks,
+                rollLabel: 'Infiltrate Segment',
+                onTicksChanged: widget.onTicksChanged,
                 onProgressRoll: widget.onProgressRoll,
                 onAdvance: widget.onAdvance,
                 onDecrease: widget.onDecrease,

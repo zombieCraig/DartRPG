@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/journal_entry.dart';
+import '../providers/ai_config_provider.dart';
 import '../providers/datasworn_provider.dart';
+import '../providers/game_provider.dart';
 import '../services/oracle_service.dart';
 import '../utils/dice_roller.dart';
 import '../utils/sentient_ai_utils.dart';
+import 'common/app_snackbar.dart';
 
 /// A dialog that appears when the Sentient AI is triggered.
 class SentientAiDialog extends StatefulWidget {
@@ -21,7 +25,6 @@ class SentientAiDialog extends StatefulWidget {
   final Function(String, DataswornProvider) onOracleSelected;
   
   /// Callback for when the Ask the Oracle button is pressed.
-  final VoidCallback? onAskOraclePressed;
   
   /// Creates a new SentientAiDialog.
   const SentientAiDialog({
@@ -30,7 +33,6 @@ class SentientAiDialog extends StatefulWidget {
     this.aiPersona,
     this.aiImagePath,
     required this.onOracleSelected,
-    this.onAskOraclePressed,
   });
   
   /// Shows the SentientAiDialog.
@@ -40,7 +42,6 @@ class SentientAiDialog extends StatefulWidget {
     required String? aiPersona,
     required String? aiImagePath,
     required Function(String, DataswornProvider) onOracleSelected,
-    VoidCallback? onAskOraclePressed,
   }) async {
     return showDialog<void>(
       context: context,
@@ -51,12 +52,64 @@ class SentientAiDialog extends StatefulWidget {
           aiPersona: aiPersona,
           aiImagePath: aiImagePath,
           onOracleSelected: onOracleSelected,
-          onAskOraclePressed: onAskOraclePressed,
         );
       },
     );
   }
   
+  /// Handles a move roll that triggered the Sentient AI: picks a random
+  /// persona if the game has none, shows the dialog, and when the player
+  /// picks an outcome rolls it and passes the text to [onOutcome].
+  ///
+  /// Completes when the dialog closes. Does nothing if the current game has
+  /// the Sentient AI turned off.
+  static Future<void> handleTrigger(
+    BuildContext context, {
+    required void Function(String outcomeText) onOutcome,
+  }) async {
+    final game = Provider.of<GameProvider>(context, listen: false).currentGame;
+    if (game == null || !game.aiConfig.sentientAiEnabled) return;
+
+    final aiConfig = game.aiConfig;
+    if (aiConfig.sentientAiName == null && aiConfig.sentientAiPersona == null) {
+      final dataswornProvider =
+          Provider.of<DataswornProvider>(context, listen: false);
+      final aiConfigProvider =
+          Provider.of<AiConfigProvider>(context, listen: false);
+      final randomPersona = aiConfigProvider.getRandomAiPersona(dataswornProvider);
+      if (randomPersona != null) {
+        await aiConfigProvider.updateSentientAiPersona(randomPersona);
+      }
+    }
+
+    if (!context.mounted) return;
+    await show(
+      context: context,
+      aiName: aiConfig.sentientAiName,
+      aiPersona: aiConfig.sentientAiPersona,
+      aiImagePath: aiConfig.sentientAiImagePath,
+      onOracleSelected: (oracleKey, dataswornProvider) async {
+        final oracleResult = await rollOnAiOracle(
+          oracleKey: oracleKey,
+          dataswornProvider: dataswornProvider,
+        );
+        // The caller's context may be gone by now (e.g. a picker dialog that
+        // closed before the roll), so deliver the outcome first and only use
+        // the context for the optional SnackBar.
+        if (oracleResult['success'] == true) {
+          final oracleRoll = oracleResult['oracleRoll'] as OracleRoll;
+          onOutcome('\n\n**AI Outcome:** ${oracleRoll.result}\n\n');
+          if (context.mounted) {
+            showAppSnackBar(context, 'AI Outcome: ${oracleRoll.result}');
+          }
+        } else if (context.mounted) {
+          showAppSnackBar(context, 'Error: ${oracleResult['error']}',
+              type: SnackType.error);
+        }
+      },
+    );
+  }
+
   /// Rolls on an AI oracle and returns the result.
   static Future<Map<String, dynamic>> rollOnAiOracle({
     required String oracleKey,

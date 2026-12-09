@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/character.dart';
 import '../../models/quest.dart';
-import 'quest_progress_panel.dart';
+import '../common/ranked_progress_panel.dart';
 import 'quest_actions_panel.dart';
 
 /// A card for displaying a quest
@@ -13,7 +13,7 @@ class QuestCard extends StatefulWidget {
   final Character character;
   
   /// Callback for when the progress changes
-  final Function(int)? onProgressChanged;
+  final ValueChanged<int>? onTicksChanged;
   
   /// Callback for when a progress roll is requested
   final VoidCallback? onProgressRoll;
@@ -44,7 +44,7 @@ class QuestCard extends StatefulWidget {
     super.key,
     required this.quest,
     required this.character,
-    this.onProgressChanged,
+    this.onTicksChanged,
     this.onProgressRoll,
     this.onAdvance,
     this.onDecrease,
@@ -155,9 +155,11 @@ class _QuestCardState extends State<QuestCard> {
               ),
               
               // Progress track (always visible)
-              QuestProgressPanel(
-                quest: widget.quest,
-                onProgressChanged: widget.onProgressChanged,
+              RankedProgressPanel(
+                rank: widget.quest.rank,
+                progressTicks: widget.quest.progressTicks,
+                rollLabel: 'Progress Roll',
+                onTicksChanged: widget.onTicksChanged,
                 onProgressRoll: widget.onProgressRoll,
                 onAdvance: widget.onAdvance,
                 onDecrease: widget.onDecrease,

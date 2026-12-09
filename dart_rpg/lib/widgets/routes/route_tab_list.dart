@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import '../../models/character.dart';
 import '../../models/network_route.dart';
@@ -51,16 +52,16 @@ class RouteTabList extends StatelessWidget {
       itemCount: routes.length,
       itemBuilder: (context, index) {
         final route = routes[index];
-        final character = characters.firstWhere(
-          (c) => c.id == route.characterId,
-          orElse: () => throw Exception('Character not found'),
-        );
+        final character = characters.firstWhereOrNull(
+              (c) => c.id == route.characterId,
+            ) ??
+            Character(id: route.characterId, name: 'Unknown character');
 
         return RouteCard(
           route: route,
           character: character,
-          onProgressChanged: (value) {
-            routeService.updateProgress(route.id, value);
+          onTicksChanged: (ticks) {
+            routeService.updateProgressTicks(route.id, ticks);
           },
           onProgressRoll: () async {
             final result =
@@ -91,7 +92,7 @@ class RouteTabList extends StatelessWidget {
               route: route,
             );
             if (shouldDelete == true && context.mounted) {
-              routeService.deleteRoute(route.id);
+              await routeService.deleteRoute(route.id);
             }
           },
           onEdit: () async {
@@ -101,7 +102,7 @@ class RouteTabList extends StatelessWidget {
               characters: characters,
             );
             if (result != null && context.mounted) {
-              routeService.updateRoute(
+              await routeService.updateRoute(
                 routeId: route.id,
                 name: result['name'],
                 origin: result['origin'],

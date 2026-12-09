@@ -49,8 +49,8 @@ class QuestTabList extends StatelessWidget {
         return QuestCard(
           quest: quest,
           character: character,
-          onProgressChanged: (value) {
-            questService.updateProgress(quest.id, value);
+          onTicksChanged: (ticks) {
+            questService.updateProgressTicks(quest.id, ticks);
           },
           onProgressRoll: () async {
             final result = await questService.makeProgressRoll(quest.id);
@@ -81,7 +81,7 @@ class QuestTabList extends StatelessWidget {
             );
             
             if (shouldDelete == true && context.mounted) {
-              questService.deleteQuest(quest.id);
+              await questService.deleteQuest(quest.id);
             }
           },
           onEdit: () async {
@@ -92,7 +92,7 @@ class QuestTabList extends StatelessWidget {
             );
             
             if (result != null && context.mounted) {
-              questService.updateQuest(
+              await questService.updateQuest(
                 questId: quest.id,
                 title: result['title'],
                 characterId: result['characterId'],

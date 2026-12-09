@@ -164,7 +164,7 @@ class CharacterDialogService {
       }
       
       // Save the game
-      gameProvider.saveGame();
+      await gameProvider.saveGame();
       
       // Return the created character
       return createdCharacter;

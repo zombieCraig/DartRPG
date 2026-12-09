@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/oracle.dart';
@@ -190,7 +191,7 @@ class OracleDialog {
     
     // Show the result
     if (context.mounted) {
-      showDialog(
+      unawaited(showDialog(
         context: context,
         builder: (context) {
           // Log the result for debugging
@@ -238,7 +239,7 @@ class OracleDialog {
             },
           );
         },
-      );
+      ));
     }
   }
 }

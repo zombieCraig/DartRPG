@@ -156,7 +156,7 @@ void main() {
         // A previous bug cast stats to Map<String, int> which caused a
         // TypeError at runtime (e.g. when selecting "Map Route" move).
         expect(character.stats, isA<List<CharacterStat>>());
-        expect(character.stats, isNot(isA<Map>()));
+        expect(character.stats, isNot(isA<Map<dynamic, dynamic>>()));
       });
 
       test('stat lookup by name (case-insensitive)', () {

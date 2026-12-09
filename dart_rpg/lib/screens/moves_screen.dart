@@ -9,6 +9,7 @@ import '../widgets/moves/move_list.dart';
 import '../widgets/moves/move_details.dart';
 import '../widgets/moves/roll_result_view.dart';
 import '../widgets/common/search_text_field.dart';
+import '../widgets/common/app_snackbar.dart';
 
 class MovesScreen extends StatefulWidget {
   const MovesScreen({super.key});
@@ -169,12 +170,7 @@ class _MovesScreenState extends State<MovesScreen> {
     final character = gameProvider.currentGame?.mainCharacter;
     
     if (character == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No main character selected'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'No main character selected', type: SnackType.error);
       return;
     }
     

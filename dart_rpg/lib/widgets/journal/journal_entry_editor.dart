@@ -15,6 +15,7 @@ import 'linked_items_manager.dart';
 import 'location_oracle_shortcuts.dart';
 import '../../utils/outcome_utils.dart';
 import 'linked_items_summary.dart';
+import '../common/app_snackbar.dart';
 
 /// A widget for editing journal entries with rich text formatting and autocompletion.
 class JournalEntryEditor extends StatefulWidget {
@@ -555,12 +556,7 @@ class _JournalEntryEditorState extends State<JournalEntryEditor> {
         } else {
           // Handle invalid cursor position
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Error: Invalid cursor position'),
-              backgroundColor: Colors.red,
-            ),
-          );
+          showAppSnackBar(context, 'Error: Invalid cursor position', type: SnackType.error);
         }
       }
     }
@@ -745,7 +741,7 @@ class _JournalEntryEditorState extends State<JournalEntryEditor> {
                     const SizedBox(height: 4),
                     Text('Stat: ${moveRoll.stat} (${moveRoll.statValue})'),
                     const SizedBox(height: 4),
-                    Text('Total Action Value: ${moveRoll.actionDie + moveRoll.statValue!}'),
+                    Text('Total Action Value: ${(moveRoll.actionDie + moveRoll.statValue!).clamp(0, 10)}'),
                   ],
                   
                   if (moveRoll.modifier != null && moveRoll.modifier != 0) ...[

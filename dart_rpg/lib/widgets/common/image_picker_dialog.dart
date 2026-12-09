@@ -11,6 +11,7 @@ import '../../providers/game_provider.dart';
 import '../../providers/image_manager_provider.dart';
 import '../../utils/logging_service.dart';
 import '../../screens/game_settings_screen.dart';
+import 'app_snackbar.dart';
 
 /// A dialog for picking images from different sources.
 class ImagePickerDialog extends StatefulWidget {
@@ -98,7 +99,12 @@ class _ImagePickerDialogState extends State<ImagePickerDialog> with SingleTicker
   Future<void> _pickImage() async {
     try {
       final imagePicker = picker.ImagePicker();
-      final pickedFile = await imagePicker.pickImage(source: picker.ImageSource.gallery);
+      final pickedFile = await imagePicker.pickImage(
+        source: picker.ImageSource.gallery,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 85,
+      );
 
       if (pickedFile != null) {
         if (kIsWeb) {
@@ -120,12 +126,7 @@ class _ImagePickerDialogState extends State<ImagePickerDialog> with SingleTicker
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error picking image: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'Error picking image: $e', type: SnackType.error);
     }
   }
 
@@ -255,22 +256,12 @@ class _ImagePickerDialogState extends State<ImagePickerDialog> with SingleTicker
                 } else {
                   // Failed to save image
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Failed to save image'),
-                      backgroundColor: Colors.red,
-                    ),
-                  );
+                  showAppSnackBar(context, 'Failed to save image', type: SnackType.error);
                 }
               }
             } else {
               // No valid selection
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Please select an image'),
-                  backgroundColor: Colors.red,
-                ),
-              );
+              showAppSnackBar(context, 'Please select an image', type: SnackType.error);
             }
           },
           child: const Text('Select'),

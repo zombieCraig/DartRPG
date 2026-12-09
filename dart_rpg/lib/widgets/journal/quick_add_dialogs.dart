@@ -10,6 +10,7 @@ import '../../utils/logging_service.dart';
 import '../locations/location_service.dart';
 import '../locations/location_dialog.dart';
 import 'autocomplete_system.dart';
+import '../common/app_snackbar.dart';
 
 /// Static methods for quick-add dialogs used from the journal entry screen.
 class QuickAddDialogs {
@@ -224,12 +225,7 @@ class QuickAddDialogs {
                     Navigator.pop(context);
                   }
                 } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Please enter a name or handle'),
-                      backgroundColor: Colors.red,
-                    ),
-                  );
+                  showAppSnackBar(context, 'Please enter a name or handle', type: SnackType.error);
                 }
               },
               child: const Text('Add'),

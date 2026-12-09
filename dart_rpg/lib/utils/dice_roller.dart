@@ -38,10 +38,14 @@ class DiceRoller {
     // Check if negative momentum cancels the action die
     final bool actionDieCanceled = momentum < 0 && actionDie == -momentum;
     
-    // Include the modifier in the action value calculation
-    final actionValue = actionDieCanceled 
-        ? (statValue ?? 0) + modifier 
-        : actionDie + (statValue ?? 0) + modifier;
+    // Include the modifier in the action value calculation.
+    // Per Ironsworn rules, the action score can never exceed 10.
+    final actionValue = min(
+      actionDieCanceled
+          ? (statValue ?? 0) + modifier
+          : actionDie + (statValue ?? 0) + modifier,
+      10,
+    );
     
     final challengeDice = rollDice(2, 10);
     final bool isMatch = challengeDice[0] == challengeDice[1]; // Check for matching challenge dice

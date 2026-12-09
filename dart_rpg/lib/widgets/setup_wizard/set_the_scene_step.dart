@@ -5,6 +5,7 @@ import '../../providers/datasworn_provider.dart';
 import '../../providers/game_provider.dart';
 import '../../services/oracle_service.dart';
 import '../../utils/logging_service.dart';
+import '../common/app_snackbar.dart';
 
 class SetTheSceneStep extends StatefulWidget {
   final Game game;
@@ -240,12 +241,7 @@ class SetTheSceneStepState extends State<SetTheSceneStep> {
         tag: 'SetTheSceneStep',
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not find oracle tables'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        showAppSnackBar(context, 'Could not find oracle tables', type: SnackType.error);
       }
       return;
     }

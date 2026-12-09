@@ -58,8 +58,8 @@ class SettingsProvider extends ChangeNotifier {
     // Load animation settings
     _enableAnimations = prefs.getBool('enableAnimations') ?? true;
     _animationSpeed = prefs.getDouble('animationSpeed') ?? 1.0;
-    _enableGlitchEffects = prefs.getBool('enableGlitchEffects') ?? true;
-    _enableGlowEffects = prefs.getBool('enableGlowEffects') ?? true;
+    _enableGlitchEffects = prefs.getBool('enableGlitchEffects') ?? false;
+    _enableGlowEffects = prefs.getBool('enableGlowEffects') ?? false;
     
     // Load transition type
     final transitionTypeStr = prefs.getString('transitionType');

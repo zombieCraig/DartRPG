@@ -21,6 +21,7 @@ import '../moves/roll_result_view.dart';
 import '../common/search_text_field.dart';
 import 'move_dialog.dart';
 import 'quick_roll_result_banner.dart';
+import '../common/app_snackbar.dart';
 
 /// A slide-in panel for quickly rolling moves from the journal editor.
 /// Shows favorites, recent moves, and search — with inline results.
@@ -829,12 +830,7 @@ class _QuickRollPanelState extends State<QuickRollPanel> {
       gameProvider.saveGame();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: ${e.toString()}'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'Error: ${e.toString()}', type: SnackType.error);
     }
   }
 
@@ -1072,7 +1068,7 @@ class _QuickRollPanelState extends State<QuickRollPanel> {
                     Icon(
                       _showCombatSection ? Icons.expand_more : Icons.chevron_right,
                       size: 16,
-                      color: Colors.grey[600],
+                      color: Colors.red[700],
                     ),
                     const SizedBox(width: 2),
                     Text(
@@ -1080,7 +1076,7 @@ class _QuickRollPanelState extends State<QuickRollPanel> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: Colors.grey[600],
+                        color: Colors.red[700],
                         letterSpacing: 0.5,
                       ),
                     ),
@@ -1220,12 +1216,7 @@ class _QuickRollPanelState extends State<QuickRollPanel> {
       gameProvider.saveGame();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: ${e.toString()}'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'Error: ${e.toString()}', type: SnackType.error);
     }
   }
 

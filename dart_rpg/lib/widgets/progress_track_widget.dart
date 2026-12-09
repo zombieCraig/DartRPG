@@ -183,8 +183,50 @@ class _ProgressTrackWidgetState extends State<ProgressTrackWidget>
     }
   }
   
+  /// Tapping any box advances the track by one step (one tick, or one box
+  /// when ticks are hidden). Progress is never reset by a stray tap.
+  void _increment() {
+    if (widget.showTicks && widget.onTickChanged != null) {
+      final maxTicks = widget.maxValue * 4;
+      if (widget.ticks < maxTicks) widget.onTickChanged!(widget.ticks + 1);
+    } else if (widget.onBoxChanged != null) {
+      if (widget.value < widget.maxValue) widget.onBoxChanged!(widget.value + 1);
+    }
+  }
+
+  /// Long-pressing any box removes one step.
+  void _decrement() {
+    if (widget.showTicks && widget.onTickChanged != null) {
+      if (widget.ticks > 0) widget.onTickChanged!(widget.ticks - 1);
+    } else if (widget.onBoxChanged != null) {
+      if (widget.value > 0) widget.onBoxChanged!(widget.value - 1);
+    }
+  }
+
+  String _describe(int amount) => widget.showTicks
+      ? '${amount ~/ 4} of ${widget.maxValue} boxes, ${amount % 4} ticks'
+      : '$amount of ${widget.maxValue} boxes';
+
+  int get _current => widget.showTicks ? widget.ticks : widget.value;
+  int get _max => widget.showTicks ? widget.maxValue * 4 : widget.maxValue;
+
   @override
   Widget build(BuildContext context) {
+    return Semantics(
+      label: widget.label,
+      value: _describe(_current),
+      increasedValue: _describe(min(_current + 1, _max)),
+      decreasedValue: _describe(max(_current - 1, 0)),
+      hint: widget.isEditable
+          ? 'Tap to add progress, long-press to remove'
+          : null,
+      onIncrease: widget.isEditable ? _increment : null,
+      onDecrease: widget.isEditable ? _decrement : null,
+      child: _buildTrack(context),
+    );
+  }
+
+  Widget _buildTrack(BuildContext context) {
     final primaryColor = Theme.of(context).colorScheme.primary;
     final backgroundColor = Theme.of(context).colorScheme.surface;
     final borderColor = Theme.of(context).colorScheme.outline;
@@ -221,28 +263,8 @@ class _ProgressTrackWidgetState extends State<ProgressTrackWidget>
                         child: AspectRatio(
                           aspectRatio: 1.0,
                           child: GestureDetector(
-                            onTap: widget.isEditable ? () {
-                              // Existing tap handling code
-                              if (widget.showTicks && widget.onTickChanged != null) {
-                                // Calculate new tick value
-                                int newTicks;
-                                if (index < widget.value) {
-                                  newTicks = index * 4 + 1;
-                                } else if (index == widget.value) {
-                                  int currentTicks = widget.ticks % 4;
-                                  if (currentTicks < 4) {
-                                    newTicks = (index * 4) + currentTicks + 1;
-                                  } else {
-                                    newTicks = (index + 1) * 4;
-                                  }
-                                } else {
-                                  newTicks = index * 4 + 1;
-                                }
-                                widget.onTickChanged!(newTicks);
-                              } else if (widget.onBoxChanged != null) {
-                                widget.onBoxChanged!(index + 1);
-                              }
-                            } : null,
+                            onTap: widget.isEditable ? _increment : null,
+                            onLongPress: widget.isEditable ? _decrement : null,
                             child: Container(
                               margin: const EdgeInsets.all(3),
                               child: widget.showTicks
@@ -332,28 +354,8 @@ class _ProgressTrackWidgetState extends State<ProgressTrackWidget>
                             child: AspectRatio(
                               aspectRatio: 1.0,
                               child: GestureDetector(
-                                onTap: widget.isEditable ? () {
-                                  // Existing tap handling code
-                                  if (widget.showTicks && widget.onTickChanged != null) {
-                                    // Calculate new tick value
-                                    int newTicks;
-                                    if (index < widget.value) {
-                                      newTicks = index * 4 + 1;
-                                    } else if (index == widget.value) {
-                                      int currentTicks = widget.ticks % 4;
-                                      if (currentTicks < 4) {
-                                        newTicks = (index * 4) + currentTicks + 1;
-                                      } else {
-                                        newTicks = (index + 1) * 4;
-                                      }
-                                    } else {
-                                      newTicks = index * 4 + 1;
-                                    }
-                                    widget.onTickChanged!(newTicks);
-                                  } else if (widget.onBoxChanged != null) {
-                                    widget.onBoxChanged!(index + 1);
-                                  }
-                                } : null,
+                                onTap: widget.isEditable ? _increment : null,
+                                onLongPress: widget.isEditable ? _decrement : null,
                                 child: Container(
                                   margin: const EdgeInsets.all(3),
                                   // Add glow effect with Container decoration

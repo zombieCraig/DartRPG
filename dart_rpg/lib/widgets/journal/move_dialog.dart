@@ -13,6 +13,7 @@ import '../moves/move_list.dart';
 import '../moves/move_details.dart';
 import '../moves/roll_result_view.dart';
 import '../common/search_text_field.dart';
+import '../common/app_snackbar.dart';
 
 /// A dialog for selecting and rolling moves in the journal entry screen.
 class MoveDialog {
@@ -275,12 +276,7 @@ class MoveDialog {
     final character = gameProvider.currentGame?.mainCharacter;
 
     if (character == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No main character selected'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'No main character selected', type: SnackType.error);
       return Future<void>.value();
     }
     
@@ -358,13 +354,7 @@ class MoveDialog {
           } else {
             // Show error
             if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Error: ${oracleResult['error']}'),
-                backgroundColor: Colors.red,
-                duration: const Duration(seconds: 3),
-              ),
-            );
+            showAppSnackBar(context, 'Error: ${oracleResult['error']}', type: SnackType.error, duration: const Duration(seconds: 3));
           }
         },
         onAskOraclePressed: () {
@@ -590,13 +580,7 @@ class MoveDialog {
           } else {
             // Show error
             if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Error: ${oracleResult['error']}'),
-                backgroundColor: Colors.red,
-                duration: const Duration(seconds: 3),
-              ),
-            );
+            showAppSnackBar(context, 'Error: ${oracleResult['error']}', type: SnackType.error, duration: const Duration(seconds: 3));
           }
         },
         onAskOraclePressed: () {
@@ -810,12 +794,7 @@ class MoveDialog {
     } catch (e) {
       // Handle errors
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: ${e.toString()}'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'Error: ${e.toString()}', type: SnackType.error);
     }
   }
 

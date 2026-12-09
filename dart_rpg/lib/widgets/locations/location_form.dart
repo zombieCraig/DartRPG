@@ -5,6 +5,7 @@ import '../../models/node_type_info.dart';
 import '../../providers/datasworn_provider.dart';
 import '../../services/oracle_service.dart';
 import '../../utils/logging_service.dart';
+import '../common/app_snackbar.dart';
 
 /// A form for creating or editing a location
 class LocationForm extends StatefulWidget {
@@ -113,12 +114,7 @@ class _LocationFormState extends State<LocationForm> {
         tag: 'LocationForm',
       );
       
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not find the appropriate oracle table for this segment'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'Could not find the appropriate oracle table for this segment', type: SnackType.error);
       return;
     }
     
@@ -131,12 +127,7 @@ class _LocationFormState extends State<LocationForm> {
         tag: 'LocationForm',
       );
       
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to roll on oracle: ${rollResult['error']}'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'Failed to roll on oracle: ${rollResult['error']}', type: SnackType.error);
       return;
     }
     
@@ -157,12 +148,7 @@ class _LocationFormState extends State<LocationForm> {
           _selectedNodeType = nodeType;
         });
         
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Rolled node type: ${nodeType.displayName}'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        showAppSnackBar(context, 'Rolled node type: ${nodeType.displayName}', type: SnackType.success);
         return;
       }
     }
@@ -173,12 +159,7 @@ class _LocationFormState extends State<LocationForm> {
       tag: 'LocationForm',
     );
     
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Could not determine a node type from the oracle result'),
-        backgroundColor: Colors.orange,
-      ),
-    );
+    showAppSnackBar(context, 'Could not determine a node type from the oracle result', type: SnackType.warning);
   }
   
   /// Roll for a random node type from any category
@@ -190,19 +171,9 @@ class _LocationFormState extends State<LocationForm> {
         _selectedNodeType = nodeType;
       });
       
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Selected random node type: ${nodeType.displayName}'),
-          backgroundColor: Colors.green,
-        ),
-      );
+      showAppSnackBar(context, 'Selected random node type: ${nodeType.displayName}', type: SnackType.success);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No node types available to select from'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      showAppSnackBar(context, 'No node types available to select from', type: SnackType.warning);
     }
   }
 

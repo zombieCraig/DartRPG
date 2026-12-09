@@ -290,4 +290,25 @@ void main() {
       expect(result['outcome'], equals(expectedOutcome));
     });
   });
+
+  group('DiceRoller.rollMove action score cap', () {
+    test('action score never exceeds 10', () {
+      for (var i = 0; i < 200; i++) {
+        final result = DiceRoller.rollMove(statValue: 5, modifier: 4);
+        expect(result['actionValue'], lessThanOrEqualTo(10));
+      }
+    });
+
+    test('capped score of 10 still misses against two 10s', () {
+      // With stat 5 + modifier 5 the score is always capped at exactly 10.
+      for (var i = 0; i < 500; i++) {
+        final result = DiceRoller.rollMove(statValue: 5, modifier: 5);
+        expect(result['actionValue'], equals(10));
+        final dice = result['challengeDice'] as List<int>;
+        if (dice[0] == 10 && dice[1] == 10) {
+          expect(result['outcome'], equals('miss with a match'));
+        }
+      }
+    });
+  });
 }

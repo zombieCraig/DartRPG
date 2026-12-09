@@ -55,7 +55,7 @@ class CharacterService {
     }
 
     // Save the changes
-    gameProvider.saveGame();
+    await gameProvider.saveGame();
 
     return character;
   }
@@ -172,7 +172,7 @@ class CharacterService {
     }
 
     // Save the changes
-    gameProvider.saveGame();
+    await gameProvider.saveGame();
 
     return true;
   }
@@ -195,7 +195,7 @@ class CharacterService {
     }
 
     // Save the changes
-    gameProvider.saveGame();
+    await gameProvider.saveGame();
 
     return true;
   }
@@ -216,7 +216,7 @@ class CharacterService {
     gameProvider.currentGame!.mainCharacter = character;
 
     // Save the changes
-    gameProvider.saveGame();
+    await gameProvider.saveGame();
 
     return true;
   }

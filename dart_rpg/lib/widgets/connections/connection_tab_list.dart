@@ -92,7 +92,7 @@ class ConnectionTabList extends StatelessWidget {
               connection: connection,
             );
             if (shouldDelete == true && context.mounted) {
-              connectionService.deleteConnection(connection.id);
+              await connectionService.deleteConnection(connection.id);
             }
           },
           onEdit: () async {
@@ -102,7 +102,7 @@ class ConnectionTabList extends StatelessWidget {
               characters: characters,
             );
             if (result != null && context.mounted) {
-              connectionService.updateConnection(
+              await connectionService.updateConnection(
                 connectionId: connection.id,
                 name: result['name'],
                 role: result['role'],

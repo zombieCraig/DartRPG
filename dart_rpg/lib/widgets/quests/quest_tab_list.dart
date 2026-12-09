@@ -81,7 +81,7 @@ class QuestTabList extends StatelessWidget {
             );
             
             if (shouldDelete == true && context.mounted) {
-              questService.deleteQuest(quest.id);
+              await questService.deleteQuest(quest.id);
             }
           },
           onEdit: () async {
@@ -92,7 +92,7 @@ class QuestTabList extends StatelessWidget {
             );
             
             if (result != null && context.mounted) {
-              questService.updateQuest(
+              await questService.updateQuest(
                 questId: quest.id,
                 title: result['title'],
                 characterId: result['characterId'],

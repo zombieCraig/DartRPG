@@ -92,7 +92,7 @@ class RouteTabList extends StatelessWidget {
               route: route,
             );
             if (shouldDelete == true && context.mounted) {
-              routeService.deleteRoute(route.id);
+              await routeService.deleteRoute(route.id);
             }
           },
           onEdit: () async {
@@ -102,7 +102,7 @@ class RouteTabList extends StatelessWidget {
               characters: characters,
             );
             if (result != null && context.mounted) {
-              routeService.updateRoute(
+              await routeService.updateRoute(
                 routeId: route.id,
                 name: result['name'],
                 origin: result['origin'],

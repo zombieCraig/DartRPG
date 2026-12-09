@@ -389,7 +389,7 @@ class _SentientAiSettingsWidgetState extends State<SentientAiSettingsWidget> {
             });
             _notifyNewGameSettingsChanged();
           } else {
-            widget.aiConfigProvider.updateSentientAiImagePath(file.path);
+            await widget.aiConfigProvider.updateSentientAiImagePath(file.path);
             if (widget.onSettingsChanged != null) {
               widget.onSettingsChanged!();
             }

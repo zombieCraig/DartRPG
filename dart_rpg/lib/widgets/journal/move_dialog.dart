@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -271,7 +272,7 @@ class MoveDialog {
   ) async {
     final gameProvider = Provider.of<GameProvider>(context, listen: false);
     gameProvider.currentGame?.recordMoveUse(move.id, move.name, stat);
-    gameProvider.saveGame();
+    unawaited(gameProvider.saveGame());
     final character = gameProvider.currentGame?.mainCharacter;
 
     if (character == null) {
@@ -313,7 +314,7 @@ class MoveDialog {
 
     // Show the roll result
     if (!context.mounted) return;
-    showDialog(
+    unawaited(showDialog(
       context: context,
       builder: (context) {
         return StatefulBuilder(
@@ -435,7 +436,7 @@ class MoveDialog {
           },
         );
       },
-    );
+    ));
   }
 
   /// Rolls a progress move with a specific progress value.
@@ -450,7 +451,7 @@ class MoveDialog {
     // Get the current game
     final gameProvider = Provider.of<GameProvider>(context, listen: false);
     gameProvider.currentGame?.recordMoveUse(move.id, move.name, null);
-    gameProvider.saveGame();
+    unawaited(gameProvider.saveGame());
     final game = gameProvider.currentGame;
 
     // Use the RollService to perform the roll
@@ -478,7 +479,7 @@ class MoveDialog {
 
     // Show the roll result
     if (!context.mounted) return;
-    showDialog(
+    unawaited(showDialog(
       context: context,
       builder: (context) {
         return RollResultView(
@@ -544,7 +545,7 @@ class MoveDialog {
           },
         );
       },
-    );
+    ));
   }
 
   /// Rolls a progress move using a quest's progress value.
@@ -559,7 +560,7 @@ class MoveDialog {
     // Get the current game provider
     final gameProvider = Provider.of<GameProvider>(context, listen: false);
     gameProvider.currentGame?.recordMoveUse(move.id, move.name, null);
-    gameProvider.saveGame();
+    unawaited(gameProvider.saveGame());
 
     try {
       // Use the existing makeQuestProgressRoll method
@@ -595,7 +596,7 @@ class MoveDialog {
       
       // Show the roll result
       if (!context.mounted) return;
-      showDialog(
+      unawaited(showDialog(
         context: context,
         builder: (context) {
           return RollResultView(
@@ -667,7 +668,7 @@ class MoveDialog {
             },
           );
         },
-      );
+      ));
     } catch (e) {
       // Handle errors
       if (!context.mounted) return;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/ai_config_provider.dart';
@@ -229,10 +230,10 @@ class _NewGameScreenState extends State<NewGameScreen> {
         if (!mounted) return;
         // Navigate to setup wizard
         final navigationService = NavigationService();
-        navigationService.replaceWith(
+        unawaited(navigationService.replaceWith(
           context,
           const SetupWizardScreen(),
-        );
+        ));
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

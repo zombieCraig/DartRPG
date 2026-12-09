@@ -825,7 +825,7 @@ class _QuickRollPanelState extends State<QuickRollPanel> {
         };
       });
 
-      gameProvider.saveGame();
+      await gameProvider.saveGame();
     } catch (e) {
       if (!mounted) return;
       showAppSnackBar(context, 'Error: ${e.toString()}', type: SnackType.error);
@@ -1170,7 +1170,7 @@ class _QuickRollPanelState extends State<QuickRollPanel> {
         };
       });
 
-      gameProvider.saveGame();
+      await gameProvider.saveGame();
     } catch (e) {
       if (!mounted) return;
       showAppSnackBar(context, 'Error: ${e.toString()}', type: SnackType.error);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/game_summary.dart';
@@ -49,14 +50,14 @@ class GameSelectionScreen extends StatelessWidget {
     try {
       final game = await gameProvider.importGame();
       if (game == null || !context.mounted) return;
-      NavigationService().replaceWith(
+      unawaited(NavigationService().replaceWith(
         context,
         LoadingScreen(
           gameId: game.id,
           dataswornSource: game.dataswornSource,
           hasMainCharacter: gameProvider.currentGame?.mainCharacter != null,
         ),
-      );
+      ));
     } catch (e) {
       if (context.mounted) {
         showAppSnackBar(context, 'Import failed: $e', type: SnackType.error);
@@ -300,14 +301,14 @@ class GameSelectionScreen extends StatelessWidget {
     final gameProvider = context.read<GameProvider>();
     await gameProvider.switchGame(summary.id);
     if (!context.mounted) return;
-    NavigationService().replaceWith(
+    unawaited(NavigationService().replaceWith(
       context,
       LoadingScreen(
         gameId: summary.id,
         dataswornSource: summary.dataswornSource,
         hasMainCharacter: summary.hasMainCharacter,
       ),
-    );
+    ));
   }
 
   String _formatDate(DateTime date) {

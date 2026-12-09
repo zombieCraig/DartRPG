@@ -39,6 +39,8 @@ class QuestsScreen extends StatefulWidget {
 
 class _QuestsScreenState extends State<QuestsScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
+
+  _QuestsTab get _currentTab => _QuestsTab.values[_tabController.index];
   String? _selectedCharacterId;
   late QuestService _questService;
   late ConnectionService _connectionService;
@@ -50,14 +52,14 @@ class _QuestsScreenState extends State<QuestsScreen> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 7, vsync: this);
+    _tabController = TabController(length: _QuestsTab.values.length, vsync: this);
 
     // Listen for tab changes to show/hide character selector
     _tabController.addListener(() {
       setState(() {
         // Show character selector for quest tabs (0-2), connections (3), and routes (4)
         // Hide for clocks (5) and factions (6) — they are game-level
-        _showCharacterSelector = _tabController.index < 5;
+        _showCharacterSelector = _currentTab.usesCharacter;
       });
     });
 
@@ -138,25 +140,19 @@ class _QuestsScreenState extends State<QuestsScreen> with SingleTickerProviderSt
         _clockService = ClockService(gameProvider: gameProvider);
         _factionService = FactionService(gameProvider: gameProvider);
 
+        // No AppBar here: GameScreen already provides one. The tab bar sits
+        // at the top of the body to avoid a second title bar.
         return Scaffold(
-          appBar: AppBar(
-            title: const Text('Quests'),
-            bottom: TabBar(
-              controller: _tabController,
-              isScrollable: true,
-              tabs: const [
-                Tab(text: 'Ongoing'),
-                Tab(text: 'Completed'),
-                Tab(text: 'Forsaken'),
-                Tab(text: 'Connections'),
-                Tab(text: 'Routes'),
-                Tab(text: 'Clocks'),
-                Tab(text: 'Factions'),
-              ],
-            ),
-          ),
           body: Column(
             children: [
+              TabBar(
+                controller: _tabController,
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                tabs: [
+                  for (final tab in _QuestsTab.values) Tab(text: tab.label),
+                ],
+              ),
               // Character selector (for quest, connection, and route tabs)
               if (_showCharacterSelector)
                 Padding(
@@ -244,27 +240,22 @@ class _QuestsScreenState extends State<QuestsScreen> with SingleTickerProviderSt
           ),
           floatingActionButton: FloatingActionButton(
             onPressed: () {
-              if (_tabController.index == 6) {
-                _showCreateFactionDialog(context);
-              } else if (_tabController.index == 5) {
-                _showCreateClockDialog(context);
-              } else if (_tabController.index == 4) {
-                _showCreateRouteDialog(context, charactersWithStats);
-              } else if (_tabController.index == 3) {
-                _showCreateConnectionDialog(context, charactersWithStats);
-              } else {
-                _showCreateQuestDialog(context, charactersWithStats);
+              switch (_currentTab) {
+                case _QuestsTab.factions:
+                  _showCreateFactionDialog(context);
+                case _QuestsTab.clocks:
+                  _showCreateClockDialog(context);
+                case _QuestsTab.routes:
+                  _showCreateRouteDialog(context, charactersWithStats);
+                case _QuestsTab.connections:
+                  _showCreateConnectionDialog(context, charactersWithStats);
+                case _QuestsTab.ongoing:
+                case _QuestsTab.completed:
+                case _QuestsTab.forsaken:
+                  _showCreateQuestDialog(context, charactersWithStats);
               }
             },
-            tooltip: _tabController.index == 6
-                ? 'Create Faction'
-                : _tabController.index == 5
-                    ? 'Create Clock'
-                    : _tabController.index == 4
-                        ? 'Map a Route'
-                        : _tabController.index == 3
-                            ? 'Make a Connection'
-                            : 'Create Quest',
+            tooltip: _currentTab.createTooltip,
             child: const Icon(Icons.add),
           ),
         );
@@ -397,4 +388,21 @@ class _QuestsScreenState extends State<QuestsScreen> with SingleTickerProviderSt
       );
     }
   }
+}
+
+/// Tabs on the Quests screen, in display order.
+enum _QuestsTab {
+  ongoing('Ongoing', 'Create Quest', usesCharacter: true),
+  completed('Completed', 'Create Quest', usesCharacter: true),
+  forsaken('Forsaken', 'Create Quest', usesCharacter: true),
+  connections('Connections', 'Make a Connection', usesCharacter: true),
+  routes('Routes', 'Map a Route', usesCharacter: true),
+  clocks('Clocks', 'Create Clock'),
+  factions('Factions', 'Create Faction');
+
+  const _QuestsTab(this.label, this.createTooltip, {this.usesCharacter = false});
+
+  final String label;
+  final String createTooltip;
+  final bool usesCharacter;
 }

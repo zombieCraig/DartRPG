@@ -901,15 +901,8 @@ class _QuickRollPanelState extends State<QuickRollPanel> {
             Navigator.pop(context);
             _rollMove(move, moveRoll.stat);
           },
-          onAddToJournal: (moveRoll) {
-            // Already auto-inserted, just confirm
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Roll was already added to journal'),
-                duration: Duration(seconds: 1),
-              ),
-            );
-          },
+          // Roll is auto-inserted into the entry, so no Add to Journal button.
+          onAddToJournal: null,
           onOracleRollAdded: widget.onOracleRollAdded != null
               ? (oracleRoll) {
                   widget.onOracleRollAdded!(oracleRoll);

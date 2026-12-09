@@ -17,7 +17,9 @@ class RollResultView extends StatefulWidget {
   final Map<String, dynamic> rollResult;
   final VoidCallback onClose;
   final VoidCallback onRollAgain;
-  final Function(MoveRoll) onAddToJournal;
+  /// When null, the Add to Journal button is hidden (e.g. not editing, or
+  /// the roll was already inserted automatically).
+  final Function(MoveRoll)? onAddToJournal;
   final Function(OracleRoll)? onOracleRollAdded;
   final bool canBurnMomentum;
   final Function()? onBurnMomentum;
@@ -31,7 +33,7 @@ class RollResultView extends StatefulWidget {
     required this.rollResult,
     required this.onClose,
     required this.onRollAgain,
-    required this.onAddToJournal,
+    this.onAddToJournal,
     this.onOracleRollAdded,
     this.canBurnMomentum = false,
     this.onBurnMomentum,
@@ -280,13 +282,15 @@ class _RollResultViewState extends State<RollResultView> {
           onPressed: widget.onRollAgain,
           child: const Text('Roll Again'),
         ),
-        TextButton(
-          onPressed: () {
-            widget.onAddToJournal(widget.moveRoll);
-            widget.onClose();
-          },
-          child: const Text('Add to Journal'),
-        ),
+        if (widget.onAddToJournal != null)
+          FilledButton.icon(
+            icon: const Icon(Icons.note_add),
+            label: const Text('Add to Journal'),
+            onPressed: () {
+              widget.onAddToJournal!(widget.moveRoll);
+              widget.onClose();
+            },
+          ),
       ],
     );
   }
@@ -354,9 +358,9 @@ class _RollResultViewState extends State<RollResultView> {
   }
   
   Widget _buildNoRollDetails() {
-    return const Text(
+    return Text(
       'Move performed successfully',
-      style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue),
+      style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
     );
   }
   

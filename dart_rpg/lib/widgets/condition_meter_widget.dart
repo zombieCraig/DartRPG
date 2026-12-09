@@ -53,6 +53,7 @@ class ConditionMeterWidget extends StatelessWidget {
           maxValue: control.max,
           onBoxChanged: isEditable ? onValueChanged : null,
           isEditable: isEditable,
+          showTicks: false, // Condition meters count whole boxes
         ),
         
         // Display nested controls if any

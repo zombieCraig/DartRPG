@@ -49,7 +49,7 @@ class DataswornParser {
             
             // Create a category for this collection
             final category = _parseCollectionCategory(categoryJson, categoryId);
-            if (category.subcategories.isNotEmpty) {
+            if (category.tables.isNotEmpty || category.subcategories.isNotEmpty) {
               categories.add(category);
               loggingService.debug('Added collection category: ${category.name} with ${category.subcategories.length} subcategories', tag: 'DataswornParser');
             }
@@ -148,7 +148,7 @@ class DataswornParser {
             
             // Create a category for this collection
             final category = _parseCollectionCategory(categoryJson, categoryId);
-            if (category.subcategories.isNotEmpty) {
+            if (category.tables.isNotEmpty || category.subcategories.isNotEmpty) {
               categories.add(category);
               loggingService.debug('Added custom collection category: ${category.name} with ${category.subcategories.length} subcategories', tag: 'DataswornParser');
             }

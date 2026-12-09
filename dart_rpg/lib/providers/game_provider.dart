@@ -118,17 +118,22 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
 
   @override
   void dispose() {
+    _disposed = true;
     _lifecycleListener?.dispose();
-    if (_currentGame != null) {
-      _saveCurrentGame();
-    }
     _saveTimer?.cancel();
-    saveFailure.dispose();
-    _currentGame = null;
-    _currentSession = null;
-    _gameSummaries.clear();
+    // Write the latest state. The save finishes after this returns, so game
+    // state is left in place for it rather than cleared here.
+    if (_currentGame != null) {
+      unawaited(_saveCurrentGame());
+    }
     _imageManagerProvider = null;
     super.dispose();
+  }
+
+  bool _disposed = false;
+
+  void _reportSaveResult(String? failure) {
+    if (!_disposed) saveFailure.value = failure;
   }
 
   // Load images from the current game into the ImageManagerProvider
@@ -379,7 +384,10 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       // Save the current game's JSON (API keys are excluded by toJson)
       final jsonString = _currentGame!.toJsonString();
 
-      await prefs.setString('game_${_currentGame!.id}', jsonString);
+      await _checkedWrite(
+        prefs.setString('game_${_currentGame!.id}', jsonString),
+        'game_${_currentGame!.id}',
+      );
       await ApiKeyStore.save(_currentGame!.aiConfig.aiApiKeys);
       LoggingService().debug(
         'Saved game to SharedPreferences: ${_currentGame!.name} (ID: ${_currentGame!.id}) - JSON length: ${jsonString.length}',
@@ -406,17 +414,25 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
           _currentSession!.id,
         );
       }
-      saveFailure.value = null;
+      _reportSaveResult(null);
     } catch (e) {
       // Don't set _error here: the game list treats _error as fatal and
       // would hide every game. Report through saveFailure instead.
-      saveFailure.value = _describeSaveError(e);
+      _reportSaveResult(_describeSaveError(e));
       LoggingService().error(
         'Failed to save games',
         tag: 'GameProvider',
         error: e,
         stackTrace: StackTrace.current
       );
+    }
+  }
+
+  /// SharedPreferences can report a failed write by returning false rather
+  /// than throwing; turn that into an exception so callers can react.
+  static Future<void> _checkedWrite(Future<bool> write, String key) async {
+    if (!await write) {
+      throw StorageWriteException(key);
     }
   }
 
@@ -450,7 +466,7 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
         final keys = GameMigrations.extractLegacyApiKeys(json);
         if (keys.isNotEmpty) await ApiKeyStore.mergeMissing(keys);
         json.remove('aiApiKeys');
-        await prefs.setString(key, jsonEncode(json));
+        await _checkedWrite(prefs.setString(key, jsonEncode(json)), key);
       } catch (e) {
         LoggingService().warning(
           'Could not migrate API keys for game ${summary.id}: $e',
@@ -464,10 +480,13 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
   Future<void> _saveSummaries([SharedPreferences? prefsArg]) async {
     final prefs = prefsArg ?? await SharedPreferences.getInstance();
     final gameIds = _gameSummaries.map((s) => s.id).toList();
-    await prefs.setStringList('gameIds', gameIds);
-    await prefs.setString(
+    await _checkedWrite(prefs.setStringList('gameIds', gameIds), 'gameIds');
+    await _checkedWrite(
+      prefs.setString(
+        'gameSummaries',
+        GameSummary.listToJsonString(_gameSummaries),
+      ),
       'gameSummaries',
-      GameSummary.listToJsonString(_gameSummaries),
     );
     LoggingService().debug(
       'Saved ${_gameSummaries.length} game summaries',
@@ -1051,9 +1070,12 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       if (version > backupFormatVersion) {
         throw UnsupportedSaveVersionException(version, backupFormatVersion);
       }
-      gameJsons = (decoded['games'] as List? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .toList();
+      final entries = decoded['games'];
+      if (entries is! List ||
+          entries.any((e) => e is! Map<String, dynamic>)) {
+        throw const FormatException('Backup file has a malformed game entry');
+      }
+      gameJsons = entries.cast<Map<String, dynamic>>();
     } else if (decoded.containsKey('sessions') &&
         decoded.containsKey('characters')) {
       gameJsons = [decoded];
@@ -1080,13 +1102,40 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       await _saveCurrentGame();
     }
 
+    // Write every game and the updated game list, or nothing: a failure part
+    // way through (e.g. storage full) would otherwise leave saves that no
+    // game list points to.
     final prefs = await SharedPreferences.getInstance();
-    for (final game in games) {
-      // Move any keys embedded in older exports into the key store.
-      await _applyStoredApiKeys(game);
-      await prefs.setString('game_${game.id}', game.toJsonString());
-      _gameSummaries.add(GameSummary.fromGame(game));
+    final summariesBefore = List<GameSummary>.of(_gameSummaries);
+    final written = <String>[];
+    try {
+      for (final game in games) {
+        // Move any keys embedded in older exports into the key store.
+        await _applyStoredApiKeys(game);
+        final key = 'game_${game.id}';
+        written.add(key);
+        await _checkedWrite(prefs.setString(key, game.toJsonString()), key);
+        _gameSummaries.add(GameSummary.fromGame(game));
+      }
+      await _saveSummaries(prefs);
+    } catch (_) {
+      _gameSummaries
+        ..clear()
+        ..addAll(summariesBefore);
+      for (final key in written) {
+        try {
+          await prefs.remove(key);
+        } catch (_) {}
+      }
+      try {
+        await _saveSummaries(prefs);
+      } catch (_) {}
+      rethrow;
     }
+
+    // Later games may have added keys to the store after the first game
+    // read it; refresh so saving the first game doesn't drop them.
+    await _applyStoredApiKeys(games.first);
 
     _currentGame = games.first;
     _currentSession =
@@ -1096,4 +1145,13 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
     await _saveCurrentGame();
     return _currentGame;
   }
+}
+
+/// A storage write that reported failure (returned false) without throwing.
+class StorageWriteException implements Exception {
+  const StorageWriteException(this.key);
+  final String key;
+
+  @override
+  String toString() => 'Storage refused to save "$key"';
 }

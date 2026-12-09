@@ -1043,13 +1043,12 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
   /// Lets the user pick a game export or a full backup and imports it.
   /// Returns the game that is now current, or null if cancelled.
   Future<Game?> importGame() async {
-    final result = await FilePicker.platform.pickFiles(
+    final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['json'],
-      withData: true,
     );
-    final bytes = result?.files.single.bytes;
-    if (bytes == null) return null;
+    if (file == null) return null;
+    final bytes = await file.readAsBytes();
     return importFromJsonString(utf8.decode(bytes));
   }
 

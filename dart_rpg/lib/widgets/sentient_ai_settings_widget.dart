@@ -374,13 +374,11 @@ class _SentientAiSettingsWidgetState extends State<SentientAiSettingsWidget> {
   Future<void> _selectImage(BuildContext context) async {
     try {
       // Use FilePicker to select an image
-      final result = await FilePicker.platform.pickFiles(
+      final file = await FilePicker.pickFile(
         type: FileType.image,
-        allowMultiple: false,
       );
       
-      if (result != null && result.files.isNotEmpty) {
-        final file = result.files.first;
+      if (file != null) {
         
         if (file.path != null) {
           if (widget.isNewGame) {

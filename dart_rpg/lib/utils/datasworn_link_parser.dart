@@ -10,6 +10,7 @@ import '../screens/oracles_screen.dart';
 import '../utils/logging_service.dart';
 import '../widgets/asset_detail_dialog.dart';
 import '../widgets/moves/move_oracle_panel.dart';
+import '../widgets/journal/journal_insert_target.dart';
 
 class DataswornLink {
   final String displayText;
@@ -700,8 +701,15 @@ class _MoveDetailDialog extends StatelessWidget {
               MoveOraclePanel(
                 move: move,
                 onOracleRollAdded: (oracleRoll) {
-                  // Create a journal entry directly via GameProvider since this
-                  // dialog is opened from a link and has no journal editor context.
+                  // Opened from a link while writing an entry: add the roll
+                  // to that entry, like the editor's own oracle dialog does.
+                  final editor = JournalInsertTarget.current;
+                  if (editor != null) {
+                    editor.addOracleRoll(oracleRoll);
+                    editor.insertText(oracleRoll.getFormattedText());
+                    return;
+                  }
+                  // No entry being edited: save the roll as a new entry.
                   final gameProvider = Provider.of<GameProvider>(context, listen: false);
                   try {
                     gameProvider.createJournalEntry(

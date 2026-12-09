@@ -15,6 +15,7 @@ import 'journal_entry_screen.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/journal/begin_session_dialog.dart';
 import '../widgets/journal/end_session_dialog.dart';
+import '../widgets/common/app_snackbar.dart';
 
 class JournalScreen extends StatefulWidget {
   final String gameId;
@@ -693,12 +694,7 @@ class _JournalScreenState extends State<JournalScreen> {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to export session: ${e.toString()}'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        showAppSnackBar(context, 'Failed to export session: ${e.toString()}', type: SnackType.error);
       }
     }
   }

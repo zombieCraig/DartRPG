@@ -3,6 +3,7 @@ import '../../models/location.dart';
 import 'location_service.dart';
 import 'location_form.dart';
 import 'connection_panel.dart';
+import '../common/app_snackbar.dart';
 
 /// A utility class for showing location-related dialogs
 class LocationDialog {
@@ -203,12 +204,7 @@ class LocationDialog {
                                 } else {
                                   // Show error message
                                   if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Failed to update location'),
-                                      backgroundColor: Colors.red,
-                                    ),
-                                  );
+                                  showAppSnackBar(context, 'Failed to update location', type: SnackType.error);
                                 }
                               },
                             ),
@@ -343,12 +339,7 @@ class LocationDialog {
                           Navigator.pop(context); // Close location dialog
                         } else {
                           // Show error message
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Failed to delete location'),
-                              backgroundColor: Colors.red,
-                            ),
-                          );
+                          showAppSnackBar(context, 'Failed to delete location', type: SnackType.error);
                           Navigator.pop(context); // Close confirmation dialog
                         }
                       },
@@ -439,12 +430,7 @@ class LocationDialog {
                                 Navigator.pop(context);
                               } else {
                                 // Show error message
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Failed to connect locations'),
-                                    backgroundColor: Colors.red,
-                                  ),
-                                );
+                                showAppSnackBar(context, 'Failed to connect locations', type: SnackType.error);
                               }
                             },
                           );

@@ -5,6 +5,7 @@ import '../providers/ai_config_provider.dart';
 import '../providers/datasworn_provider.dart';
 import '../utils/logging_service.dart';
 import '../utils/sentient_ai_utils.dart';
+import 'common/app_snackbar.dart';
 
 /// A reusable widget for Sentient AI settings that can be used in both
 /// the game settings screen and the new game screen.
@@ -404,12 +405,7 @@ class _SentientAiSettingsWidgetState extends State<SentientAiSettingsWidget> {
       );
 
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to select image: ${e.toString()}'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'Failed to select image: ${e.toString()}', type: SnackType.error);
     }
   }
   

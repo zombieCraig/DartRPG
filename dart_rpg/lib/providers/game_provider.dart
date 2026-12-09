@@ -118,17 +118,22 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
 
   @override
   void dispose() {
+    _disposed = true;
     _lifecycleListener?.dispose();
-    if (_currentGame != null) {
-      _saveCurrentGame();
-    }
     _saveTimer?.cancel();
-    saveFailure.dispose();
-    _currentGame = null;
-    _currentSession = null;
-    _gameSummaries.clear();
+    // Write the latest state. The save finishes after this returns, so game
+    // state is left in place for it rather than cleared here.
+    if (_currentGame != null) {
+      unawaited(_saveCurrentGame());
+    }
     _imageManagerProvider = null;
     super.dispose();
+  }
+
+  bool _disposed = false;
+
+  void _reportSaveResult(String? failure) {
+    if (!_disposed) saveFailure.value = failure;
   }
 
   // Load images from the current game into the ImageManagerProvider
@@ -406,11 +411,11 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
           _currentSession!.id,
         );
       }
-      saveFailure.value = null;
+      _reportSaveResult(null);
     } catch (e) {
       // Don't set _error here: the game list treats _error as fatal and
       // would hide every game. Report through saveFailure instead.
-      saveFailure.value = _describeSaveError(e);
+      _reportSaveResult(_describeSaveError(e));
       LoggingService().error(
         'Failed to save games',
         tag: 'GameProvider',
@@ -1051,9 +1056,12 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       if (version > backupFormatVersion) {
         throw UnsupportedSaveVersionException(version, backupFormatVersion);
       }
-      gameJsons = (decoded['games'] as List? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .toList();
+      final entries = decoded['games'];
+      if (entries is! List ||
+          entries.any((e) => e is! Map<String, dynamic>)) {
+        throw const FormatException('Backup file has a malformed game entry');
+      }
+      gameJsons = entries.cast<Map<String, dynamic>>();
     } else if (decoded.containsKey('sessions') &&
         decoded.containsKey('characters')) {
       gameJsons = [decoded];
@@ -1080,13 +1088,40 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       await _saveCurrentGame();
     }
 
+    // Write every game and the updated game list, or nothing: a failure part
+    // way through (e.g. storage full) would otherwise leave saves that no
+    // game list points to.
     final prefs = await SharedPreferences.getInstance();
-    for (final game in games) {
-      // Move any keys embedded in older exports into the key store.
-      await _applyStoredApiKeys(game);
-      await prefs.setString('game_${game.id}', game.toJsonString());
-      _gameSummaries.add(GameSummary.fromGame(game));
+    final summariesBefore = List<GameSummary>.of(_gameSummaries);
+    final written = <String>[];
+    try {
+      for (final game in games) {
+        // Move any keys embedded in older exports into the key store.
+        await _applyStoredApiKeys(game);
+        final key = 'game_${game.id}';
+        written.add(key);
+        await prefs.setString(key, game.toJsonString());
+        _gameSummaries.add(GameSummary.fromGame(game));
+      }
+      await _saveSummaries(prefs);
+    } catch (_) {
+      _gameSummaries
+        ..clear()
+        ..addAll(summariesBefore);
+      for (final key in written) {
+        try {
+          await prefs.remove(key);
+        } catch (_) {}
+      }
+      try {
+        await _saveSummaries(prefs);
+      } catch (_) {}
+      rethrow;
     }
+
+    // Later games may have added keys to the store after the first game
+    // read it; refresh so saving the first game doesn't drop them.
+    await _applyStoredApiKeys(games.first);
 
     _currentGame = games.first;
     _currentSession =

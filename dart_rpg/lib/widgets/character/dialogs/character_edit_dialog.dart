@@ -177,234 +177,240 @@ class _CharacterEditDialogState extends State<CharacterEditDialog> {
           ? widget.character.name 
           : "${widget.character.name} aka ${widget.character.getHandle()}"
       ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (isEditing) ...[
-              // Character form for basic information
-              CharacterForm(
-                nameController: nameController,
-                handleController: handleController,
-                bioController: bioController,
-                imageUrlController: imageUrlController,
-                isPlayerCharacterSwitchVisible: false,
-                isPlayerCharacter: widget.character.isMainCharacter,
-                onPlayerCharacterChanged: null,
-                // Pass controllers for NPC character details
-                firstLookController: !widget.character.isMainCharacter ? firstLookController : null,
-                dispositionController: !widget.character.isMainCharacter ? dispositionController : null,
-                trademarkAvatarController: !widget.character.isMainCharacter ? trademarkAvatarController : null,
-                roleController: !widget.character.isMainCharacter ? roleController : null,
-                detailsController: !widget.character.isMainCharacter ? detailsController : null,
-                goalsController: !widget.character.isMainCharacter ? goalsController : null,
-              ),
-            ] else ...[
-              // Character details panel
-              CharacterDetailsPanel(character: widget.character),
-            ],
+      // A definite width lets AlertDialog size this without asking the
+      // stats panel's LayoutBuilder for intrinsic dimensions (unsupported).
+      // AlertDialog still shrinks it to fit narrow screens.
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (isEditing) ...[
+                // Character form for basic information
+                CharacterForm(
+                  nameController: nameController,
+                  handleController: handleController,
+                  bioController: bioController,
+                  imageUrlController: imageUrlController,
+                  isPlayerCharacterSwitchVisible: false,
+                  isPlayerCharacter: widget.character.isMainCharacter,
+                  onPlayerCharacterChanged: null,
+                  // Pass controllers for NPC character details
+                  firstLookController: !widget.character.isMainCharacter ? firstLookController : null,
+                  dispositionController: !widget.character.isMainCharacter ? dispositionController : null,
+                  trademarkAvatarController: !widget.character.isMainCharacter ? trademarkAvatarController : null,
+                  roleController: !widget.character.isMainCharacter ? roleController : null,
+                  detailsController: !widget.character.isMainCharacter ? detailsController : null,
+                  goalsController: !widget.character.isMainCharacter ? goalsController : null,
+                ),
+              ] else ...[
+                // Character details panel
+                CharacterDetailsPanel(character: widget.character),
+              ],
             
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
             
-            // NPC Character Details section (collapsible)
-            if (!widget.character.isMainCharacter && !isEditing) ...[
-              CharacterNpcDetailsPanel(
-                character: widget.character,
-                initiallyExpanded: showNpcDetails,
-              ),
-            ],
-            
-            // Key Stats section (collapsible)
-            if (widget.character.isMainCharacter) ...[
-              CharacterKeyStatsPanel(
-                character: widget.character,
-                momentumController: momentumController,
-                healthController: healthController,
-                spiritController: spiritController,
-                supplyController: supplyController,
-                isEditable: true, // Always editable
-                initiallyExpanded: showKeyStats,
-                useCompactMode: !isEditing, // Use compact mode when viewing, text field mode when editing
-                onStatsChanged: (newMomentum, newHealth, newSpirit, newSupply) {
-                  setState(() {
-                    momentum = newMomentum;
-                    health = newHealth;
-                    spirit = newSpirit;
-                    supply = newSupply;
-                  });
-                },
-              ),
-            ],
-            
-            // Impacts section (collapsible)
-            if (widget.character.isMainCharacter) ...[
-              ListTile(
-                title: const Text('Impacts', style: TextStyle(fontWeight: FontWeight.bold)),
-                trailing: Icon(showImpacts ? Icons.expand_less : Icons.expand_more),
-                contentPadding: EdgeInsets.zero,
-                onTap: () {
-                  setState(() {
-                    showImpacts = !showImpacts;
-                  });
-                },
-              ),
-              if (showImpacts) ...[
-                ImpactPanel(
+              // NPC Character Details section (collapsible)
+              if (!widget.character.isMainCharacter && !isEditing) ...[
+                CharacterNpcDetailsPanel(
                   character: widget.character,
-                  isEditable: isEditing,
-                  onImpactChanged: (impactType, value) {
+                  initiallyExpanded: showNpcDetails,
+                ),
+              ],
+            
+              // Key Stats section (collapsible)
+              if (widget.character.isMainCharacter) ...[
+                CharacterKeyStatsPanel(
+                  character: widget.character,
+                  momentumController: momentumController,
+                  healthController: healthController,
+                  spiritController: spiritController,
+                  supplyController: supplyController,
+                  isEditable: true, // Always editable
+                  initiallyExpanded: showKeyStats,
+                  useCompactMode: !isEditing, // Use compact mode when viewing, text field mode when editing
+                  onStatsChanged: (newMomentum, newHealth, newSpirit, newSupply) {
                     setState(() {
-                      switch (impactType) {
-                        case 'wounded':
-                          impactWounded = value;
-                          widget.character.impactWounded = value;
-                          break;
-                        case 'shaken':
-                          impactShaken = value;
-                          widget.character.impactShaken = value;
-                          break;
-                        case 'unregulated':
-                          impactUnregulated = value;
-                          widget.character.impactUnregulated = value;
-                          break;
-                        case 'permanently_harmed':
-                          impactPermanentlyHarmed = value;
-                          widget.character.impactPermanentlyHarmed = value;
-                          break;
-                        case 'traumatized':
-                          impactTraumatized = value;
-                          widget.character.impactTraumatized = value;
-                          break;
-                        case 'doomed':
-                          impactDoomed = value;
-                          widget.character.impactDoomed = value;
-                          break;
-                        case 'tormented':
-                          impactTormented = value;
-                          widget.character.impactTormented = value;
-                          break;
-                        case 'indebted':
-                          impactIndebted = value;
-                          widget.character.impactIndebted = value;
-                          break;
-                        case 'overheated':
-                          impactOverheated = value;
-                          widget.character.impactOverheated = value;
-                          break;
-                        case 'infected':
-                          impactInfected = value;
-                          widget.character.impactInfected = value;
-                          break;
-                      }
+                      momentum = newMomentum;
+                      health = newHealth;
+                      spirit = newSpirit;
+                      supply = newSupply;
                     });
                   },
                 ),
               ],
-            ],
             
-            // Assets section (collapsible)
-            if (widget.character.isMainCharacter) ...[
-              ListTile(
-                title: const Text('Assets', style: TextStyle(fontWeight: FontWeight.bold)),
-                trailing: Icon(showAssets ? Icons.expand_less : Icons.expand_more),
-                contentPadding: EdgeInsets.zero,
-                onTap: () {
-                  setState(() {
-                    showAssets = !showAssets;
-                  });
-                },
-              ),
-              if (showAssets) ...[
-                AssetPanel(
-                  character: widget.character,
-                  isEditable: isEditing,
-                  onAssetsChanged: () {
-                    setState(() {});
-                  },
-                ),
-              ],
-            ],
-            
-            // Legacies section (collapsible)
-            if (widget.character.isMainCharacter) ...[
-              ListTile(
-                title: const Text('Legacies', style: TextStyle(fontWeight: FontWeight.bold)),
-                trailing: Icon(showLegacies ? Icons.expand_less : Icons.expand_more),
-                contentPadding: EdgeInsets.zero,
-                onTap: () {
-                  setState(() {
-                    showLegacies = !showLegacies;
-                  });
-                },
-              ),
-              if (showLegacies) ...[
-                LegacyPanel(
-                  character: widget.character,
-                  isEditable: isEditing,
-                  onLegacyChanged: () {
-                    setState(() {});
-                  },
-                ),
-              ],
-            ],
-            
-            // Notes section (collapsible)
-            if (widget.character.isMainCharacter) ...[
-              CharacterNotesPanel(
-                character: widget.character,
-                notesController: notesController,
-                isEditable: isEditing,
-                initiallyExpanded: showNotes,
-              ),
-            ],
-            
-            // Character stats section (collapsible)
-            if (widget.character.stats.isNotEmpty) ...[
-              ListTile(
-                title: const Text('Stats', style: TextStyle(fontWeight: FontWeight.bold)),
-                trailing: Icon(showStats ? Icons.expand_less : Icons.expand_more),
-                contentPadding: EdgeInsets.zero,
-                onTap: () {
-                  setState(() {
-                    showStats = !showStats;
-                  });
-                },
-              ),
-              if (showStats) ...[
-                StatPanel(
-                  stats: stats,
-                  isEditable: isEditing,
-                  onStatChanged: (index, value) {
+              // Impacts section (collapsible)
+              if (widget.character.isMainCharacter) ...[
+                ListTile(
+                  title: const Text('Impacts', style: TextStyle(fontWeight: FontWeight.bold)),
+                  trailing: Icon(showImpacts ? Icons.expand_less : Icons.expand_more),
+                  contentPadding: EdgeInsets.zero,
+                  onTap: () {
                     setState(() {
-                      stats[index].value = value;
+                      showImpacts = !showImpacts;
                     });
                   },
                 ),
+                if (showImpacts) ...[
+                  ImpactPanel(
+                    character: widget.character,
+                    isEditable: isEditing,
+                    onImpactChanged: (impactType, value) {
+                      setState(() {
+                        switch (impactType) {
+                          case 'wounded':
+                            impactWounded = value;
+                            widget.character.impactWounded = value;
+                            break;
+                          case 'shaken':
+                            impactShaken = value;
+                            widget.character.impactShaken = value;
+                            break;
+                          case 'unregulated':
+                            impactUnregulated = value;
+                            widget.character.impactUnregulated = value;
+                            break;
+                          case 'permanently_harmed':
+                            impactPermanentlyHarmed = value;
+                            widget.character.impactPermanentlyHarmed = value;
+                            break;
+                          case 'traumatized':
+                            impactTraumatized = value;
+                            widget.character.impactTraumatized = value;
+                            break;
+                          case 'doomed':
+                            impactDoomed = value;
+                            widget.character.impactDoomed = value;
+                            break;
+                          case 'tormented':
+                            impactTormented = value;
+                            widget.character.impactTormented = value;
+                            break;
+                          case 'indebted':
+                            impactIndebted = value;
+                            widget.character.impactIndebted = value;
+                            break;
+                          case 'overheated':
+                            impactOverheated = value;
+                            widget.character.impactOverheated = value;
+                            break;
+                          case 'infected':
+                            impactInfected = value;
+                            widget.character.impactInfected = value;
+                            break;
+                        }
+                      });
+                    },
+                  ),
+                ],
               ],
-            ],
             
-            const SizedBox(height: 16),
-            
-            if (widget.character.stats.isNotEmpty && !isEditing)
-              ElevatedButton.icon(
-                icon: const Icon(Icons.star),
-                label: Text(
-                  widget.gameProvider.currentGame?.mainCharacter?.id == widget.character.id
-                      ? 'Main Character'
-                      : 'Set as Main Character',
+              // Assets section (collapsible)
+              if (widget.character.isMainCharacter) ...[
+                ListTile(
+                  title: const Text('Assets', style: TextStyle(fontWeight: FontWeight.bold)),
+                  trailing: Icon(showAssets ? Icons.expand_less : Icons.expand_more),
+                  contentPadding: EdgeInsets.zero,
+                  onTap: () {
+                    setState(() {
+                      showAssets = !showAssets;
+                    });
+                  },
                 ),
-                onPressed: widget.gameProvider.currentGame?.mainCharacter?.id == widget.character.id
-                    ? null
-                    : () {
-                        CharacterDialogService.setAsMainCharacter(
-                          gameProvider: widget.gameProvider,
-                          character: widget.character,
-                        );
-                        Navigator.pop(context);
-                      },
-              ),
-          ],
+                if (showAssets) ...[
+                  AssetPanel(
+                    character: widget.character,
+                    isEditable: isEditing,
+                    onAssetsChanged: () {
+                      setState(() {});
+                    },
+                  ),
+                ],
+              ],
+            
+              // Legacies section (collapsible)
+              if (widget.character.isMainCharacter) ...[
+                ListTile(
+                  title: const Text('Legacies', style: TextStyle(fontWeight: FontWeight.bold)),
+                  trailing: Icon(showLegacies ? Icons.expand_less : Icons.expand_more),
+                  contentPadding: EdgeInsets.zero,
+                  onTap: () {
+                    setState(() {
+                      showLegacies = !showLegacies;
+                    });
+                  },
+                ),
+                if (showLegacies) ...[
+                  LegacyPanel(
+                    character: widget.character,
+                    isEditable: isEditing,
+                    onLegacyChanged: () {
+                      setState(() {});
+                    },
+                  ),
+                ],
+              ],
+            
+              // Notes section (collapsible)
+              if (widget.character.isMainCharacter) ...[
+                CharacterNotesPanel(
+                  character: widget.character,
+                  notesController: notesController,
+                  isEditable: isEditing,
+                  initiallyExpanded: showNotes,
+                ),
+              ],
+            
+              // Character stats section (collapsible)
+              if (widget.character.stats.isNotEmpty) ...[
+                ListTile(
+                  title: const Text('Stats', style: TextStyle(fontWeight: FontWeight.bold)),
+                  trailing: Icon(showStats ? Icons.expand_less : Icons.expand_more),
+                  contentPadding: EdgeInsets.zero,
+                  onTap: () {
+                    setState(() {
+                      showStats = !showStats;
+                    });
+                  },
+                ),
+                if (showStats) ...[
+                  StatPanel(
+                    stats: stats,
+                    isEditable: isEditing,
+                    onStatChanged: (index, value) {
+                      setState(() {
+                        stats[index].value = value;
+                      });
+                    },
+                  ),
+                ],
+              ],
+            
+              const SizedBox(height: 16),
+            
+              if (widget.character.stats.isNotEmpty && !isEditing)
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.star),
+                  label: Text(
+                    widget.gameProvider.currentGame?.mainCharacter?.id == widget.character.id
+                        ? 'Main Character'
+                        : 'Set as Main Character',
+                  ),
+                  onPressed: widget.gameProvider.currentGame?.mainCharacter?.id == widget.character.id
+                      ? null
+                      : () {
+                          CharacterDialogService.setAsMainCharacter(
+                            gameProvider: widget.gameProvider,
+                            character: widget.character,
+                          );
+                          Navigator.pop(context);
+                        },
+                ),
+            ],
+          ),
         ),
       ),
       actions: [

@@ -97,7 +97,7 @@ class _FactionFormState extends State<FactionForm> {
     }
 
     // Roll name (uses type)
-    final name = FactionOracleHelper.rollName(_selectedType, provider);
+    final name = await FactionOracleHelper.rollName(_selectedType, provider);
     if (name != null) _nameController.text = name;
 
     // Roll leadership style
@@ -112,12 +112,13 @@ class _FactionFormState extends State<FactionForm> {
     _quirksController.text = await FactionOracleHelper.rollQuirks(provider);
     _rumorsController.text = await FactionOracleHelper.rollRumors(provider);
 
+    if (!mounted) return;
     setState(() => _isGenerating = false);
   }
 
-  void _rollName() {
-    final name = FactionOracleHelper.rollName(_selectedType, _dataswornProvider);
-    if (name != null) {
+  Future<void> _rollName() async {
+    final name = await FactionOracleHelper.rollName(_selectedType, _dataswornProvider);
+    if (name != null && mounted) {
       setState(() => _nameController.text = name);
     }
   }

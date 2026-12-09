@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:collection/collection.dart';
 import '../../models/faction.dart';
 import '../../models/oracle.dart';
 import '../../providers/datasworn_provider.dart';
@@ -78,7 +79,10 @@ class FactionOracleHelper {
   }
 
   /// Rolls a faction name based on the faction type.
-  static String? rollName(FactionType type, DataswornProvider provider) {
+  ///
+  /// Name rows can be templates that point at other oracles (for example
+  /// "[Theme] + [Focus]"); those are rolled and joined into a plain name.
+  static Future<String?> rollName(FactionType type, DataswornProvider provider) async {
     String tableKey;
     switch (type) {
       case FactionType.corporate:
@@ -107,7 +111,65 @@ class FactionOracleHelper {
     if (row.text2 != null && row.text2!.isNotEmpty) {
       return '${row.result} ${row.text2}';
     }
-    return row.result;
+    return resolveNameTemplate(row.result, provider);
+  }
+
+  static final _politicalSuffixPattern = RegExp(
+    r'\[[^\]]*\]\((?:datasworn:)?oracle_rollable:[^)]*/political_name\)\s+Suffix',
+    caseSensitive: false,
+  );
+  static final _vowelsToNumbersPattern = RegExp(
+    r'\s*\(replace vowels with numbers\)',
+    caseSensitive: false,
+  );
+  static final _markdownLinkPattern = RegExp(r'\[([^\]]+)\]\([^)]*\)');
+
+  /// Turns a name template row into a finished name: rolls every linked
+  /// oracle, applies the row's instructions, and drops the "+" joiners.
+  static Future<String> resolveNameTemplate(
+    String template,
+    DataswornProvider provider,
+  ) async {
+    var text = template;
+
+    // "[Political Group Name] Suffix" means the second column of that table
+    // (Alliance, Front, ...), not the whole two-part political name.
+    if (_politicalSuffixPattern.hasMatch(text)) {
+      final political = _findFactionOracle('political_name', provider);
+      String suffix = '';
+      if (political != null) {
+        final total = DiceRoller.rollOracle(political.diceFormat)['total'] as int;
+        suffix = political.rows
+                .firstWhereOrNull((r) => r.matchesRoll(total))
+                ?.text2 ??
+            '';
+      }
+      text = text.replaceFirst(_politicalSuffixPattern, suffix);
+    }
+
+    final replaceVowels = _vowelsToNumbersPattern.hasMatch(text);
+    text = text.replaceAll(_vowelsToNumbersPattern, '');
+
+    final processed = await OracleService.processOracleReferences(text, provider);
+    text = processed['processedText'] as String;
+
+    // Any link the processor couldn't roll falls back to its label rather
+    // than showing raw markdown in the name field.
+    if (_markdownLinkPattern.hasMatch(text)) {
+      _log.warning('Unresolved oracle link in faction name: $text',
+          tag: 'FactionOracleHelper');
+      text = text.replaceAllMapped(_markdownLinkPattern, (m) => m.group(1)!);
+    }
+
+    if (replaceVowels) text = vowelsToNumbers(text);
+
+    return text.replaceAll(RegExp(r'\s*\+\s*'), ' ').replaceAll(RegExp(r'\s{2,}'), ' ').trim();
+  }
+
+  /// Hacker-style spelling: A→4, E→3, I→1, O→0. U has no common digit, so it stays.
+  static String vowelsToNumbers(String text) {
+    const map = {'a': '4', 'e': '3', 'i': '1', 'o': '0'};
+    return text.split('').map((c) => map[c.toLowerCase()] ?? c).join();
   }
 
   /// Rolls subtypes based on faction type.

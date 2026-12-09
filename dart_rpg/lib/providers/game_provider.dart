@@ -918,7 +918,7 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       if (kIsWeb) {
         // In web, we get the file content directly from bytes
         if (result.files.first.bytes != null) {
-          jsonString = String.fromCharCodes(result.files.first.bytes!);
+          jsonString = utf8.decode(result.files.first.bytes!);
         } else {
           return null;
         }
@@ -939,17 +939,12 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       // Check if a game with this ID already exists
       final existingIndex = _gameSummaries.indexWhere((s) => s.id == game.id);
       if (existingIndex != -1) {
-        // Generate a new ID for the imported game
-        final importedGame = Game(
-          name: '${game.name} (Imported)',
-          createdAt: game.createdAt,
-          lastPlayedAt: game.lastPlayedAt,
-          characters: game.characters,
-          locations: game.locations,
-          sessions: game.sessions,
-          mainCharacter: game.mainCharacter,
-          dataswornSource: game.dataswornSource,
-        );
+        // Re-parse with the ID removed so a fresh one is generated, keeping
+        // every other field (quests, clocks, factions, AI config, etc.)
+        final json = jsonDecode(jsonString) as Map<String, dynamic>;
+        json.remove('id');
+        json['name'] = '${game.name} (Imported)';
+        final importedGame = Game.fromJson(json);
 
         _gameSummaries.add(GameSummary.fromGame(importedGame));
         _currentGame = importedGame;

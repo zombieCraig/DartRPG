@@ -304,9 +304,9 @@ class _MovesScreenState extends State<MovesScreen> {
                 const SizedBox(height: 16),
               ],
               
-              const Text(
+              Text(
                 'Move performed successfully',
-                style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue),
+                style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
               ),
             ],
           ),

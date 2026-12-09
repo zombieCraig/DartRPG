@@ -443,7 +443,6 @@ class JournalEntryViewer extends StatelessWidget {
                     children: character.stats.map((stat) => 
                       Chip(
                         label: Text('${stat.name}: ${stat.value}'),
-                        backgroundColor: Colors.grey[200],
                       )
                     ).toList(),
                   ),
@@ -593,9 +592,9 @@ class JournalEntryViewer extends StatelessWidget {
                   ),
                 ] else ...[
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'Move performed successfully',
-                    style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue),
+                    style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
                   ),
                 ],
               ],

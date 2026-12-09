@@ -25,6 +25,9 @@ class LoadingScreen extends StatefulWidget {
 
 class _LoadingScreenState extends State<LoadingScreen> {
   bool _isDataswornLoaded = false;
+
+  /// Set when game data failed to load; shows Retry / Continue options.
+  String? _loadError;
   bool _isAnimationComplete = false;
   
   // Fixed messages based on whether there's a main character
@@ -202,8 +205,12 @@ class _LoadingScreenState extends State<LoadingScreen> {
       try {
         final dataswornProvider = Provider.of<DataswornProvider>(context, listen: false);
         
-        // Load the standard Datasworn data
+        // Load the standard Datasworn data. The provider records failures in
+        // `error` rather than throwing.
         await dataswornProvider.loadDatasworn(widget.dataswornSource!);
+        if (dataswornProvider.error != null) {
+          throw Exception(dataswornProvider.error);
+        }
         
         // Load custom oracles
         await dataswornProvider.loadCustomOracles();
@@ -227,9 +234,10 @@ class _LoadingScreenState extends State<LoadingScreen> {
         }
       } catch (e) {
         _loggingService.error('Error loading Datasworn', tag: 'LoadingScreen', error: e);
-        // Even if there's an error, we should still navigate to the game screen
-        if (mounted && _isAnimationComplete) {
-          _navigateToGameScreen();
+        // Let the player retry instead of silently opening a game with no
+        // moves or oracles.
+        if (mounted) {
+          setState(() => _loadError = e.toString());
         }
       }
     } else {
@@ -344,6 +352,7 @@ class _LoadingScreenState extends State<LoadingScreen> {
                 mainCharacterName: mainCharacterName,
                 mainCharacterHandle: mainCharacterHandle,
               ),
+              if (_loadError != null) _buildLoadError(context),
               if (_isDataswornLoaded && !_isAnimationComplete)
                 Positioned(
                   bottom: 16,
@@ -361,6 +370,61 @@ class _LoadingScreenState extends State<LoadingScreen> {
                   ),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoadError(BuildContext context) {
+    const green = Colors.greenAccent;
+    return Positioned.fill(
+      child: ColoredBox(
+        color: Colors.black.withValues(alpha: 0.85),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Could not load game data',
+                    style: TextStyle(color: green, fontSize: 20, fontFamily: 'Courier'),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Moves, oracles and assets may be missing.\n$_loadError',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: green.withValues(alpha: 0.7), fontSize: 13),
+                  ),
+                  const SizedBox(height: 24),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      FilledButton.icon(
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Retry'),
+                        onPressed: () {
+                          setState(() => _loadError = null);
+                          _loadDatasworn();
+                        },
+                      ),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(foregroundColor: green),
+                        onPressed: _navigateToGameScreen,
+                        child: const Text('Continue anyway'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

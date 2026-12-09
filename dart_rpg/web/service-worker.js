@@ -89,12 +89,16 @@ function isGameDataRequest(pathname) {
 
 // Cache a response only if it is a complete, successful same-origin response.
 // Returns the cache-write promise so callers can keep the worker alive for it.
+// Never rejects: a failed write (e.g. storage quota exhausted) must not turn
+// a good network response into an error.
 function cacheResponse(cacheName, request, response) {
   if (request.method !== 'GET' || !response || response.status !== 200 || response.type !== 'basic') {
     return Promise.resolve();
   }
   const copy = response.clone();
-  return caches.open(cacheName).then((cache) => cache.put(request, copy));
+  return caches.open(cacheName)
+    .then((cache) => cache.put(request, copy))
+    .catch(() => {});
 }
 
 // Network first, cache fallback. Used for game data so content updates

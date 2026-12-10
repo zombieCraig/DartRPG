@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'providers/settings_provider.dart';
@@ -9,12 +10,16 @@ import 'providers/ai_image_provider.dart';
 import 'screens/game_selection_screen.dart';
 import 'utils/logging_service.dart';
 import 'widgets/common/legacy_material_bridge.dart';
+import 'services/persistent_storage.dart';
 
 void main() {
   // Initialize logging service
   final logger = LoggingService();
   logger.info('Starting Fe-Runners Journal app', tag: 'Main');
-  
+
+  // Best effort: keep the browser from clearing saved games and images.
+  unawaited(requestPersistentStorage());
+
   runApp(const MyApp());
 }
 

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:provider/provider.dart';
@@ -66,7 +67,8 @@ class _ImagePickerDialogState extends State<ImagePickerDialog> with SingleTicker
   final TextEditingController _promptController = TextEditingController();
   String? _selectedImageId;
   File? _selectedFile;
-  String? _selectedImageUrl; // URL for web platforms
+  String? _selectedImageUrl; // blob: URL for previewing a web pick
+  Uint8List? _selectedBytes; // picked image's bytes on web
   AppImage? _selectedAiImage;
   List<AppImage> _generatedImages = [];
   bool _isGeneratingImages = false;
@@ -109,9 +111,11 @@ class _ImagePickerDialogState extends State<ImagePickerDialog> with SingleTicker
 
       if (pickedFile != null) {
         if (kIsWeb) {
-          // On web, we need to handle the file differently
-          // The path is actually a blob URL that we can use directly
+          // The blob: URL only lives until reload, so keep the bytes to save.
+          final bytes = await pickedFile.readAsBytes();
+          if (!mounted) return;
           setState(() {
+            _selectedBytes = bytes;
             _selectedFile = File(''); // Dummy file for web
             _selectedImageUrl = pickedFile.path; // Store the blob URL
             _selectedImageId = null; // Clear selected saved image
@@ -191,11 +195,21 @@ class _ImagePickerDialogState extends State<ImagePickerDialog> with SingleTicker
               });
             } else if (activeTab == 1 && _selectedFile != null) {
               // Gallery tab
-              if (kIsWeb && _selectedImageUrl != null) {
-                // On web, return the URL instead of the file
+              if (kIsWeb && _selectedBytes != null) {
+                // Save the bytes now (IndexedDB) and hand back the saved image.
+                final imageManagerProvider =
+                    Provider.of<ImageManagerProvider>(context, listen: false);
+                final saved = await imageManagerProvider
+                    .addImageFromBytes(_selectedBytes!);
+                if (!context.mounted) return;
+                if (saved == null) {
+                  showAppSnackBar(context, 'Failed to save image',
+                      type: SnackType.error);
+                  return;
+                }
                 Navigator.pop(context, {
-                  'type': 'url',
-                  'url': _selectedImageUrl,
+                  'type': 'saved',
+                  'imageId': saved.id,
                 });
               } else {
                 // On native platforms, return the file

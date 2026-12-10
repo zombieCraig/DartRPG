@@ -25,6 +25,8 @@ import 'quest_operations_mixin.dart';
 import 'connection_operations_mixin.dart';
 import 'faction_operations_mixin.dart';
 import 'route_operations_mixin.dart';
+import '../services/game_store.dart';
+export '../services/game_store.dart' show StorageWriteException;
 
 class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOperationsMixin, QuestOperationsMixin, ConnectionOperationsMixin, FactionOperationsMixin, RouteOperationsMixin {
 
@@ -112,9 +114,13 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
     _imageManagerProvider = provider;
   }
 
-  GameProvider() {
+  /// [store] holds full game saves; tests pass an in-memory one.
+  GameProvider({GameStore? store})
+      : _store = store ?? GameStore.platformDefault() {
     _loadGames();
   }
+
+  final GameStore _store;
 
   @override
   void dispose() {
@@ -260,7 +266,7 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       if (_gameSummaries.isEmpty) {
         final gameIds = prefs.getStringList('gameIds') ?? [];
         for (final id in gameIds) {
-          final gameJson = prefs.getString('game_$id');
+          final gameJson = await _store.read(id);
           if (gameJson != null) {
             try {
               final json = jsonDecode(gameJson) as Map<String, dynamic>;
@@ -318,10 +324,10 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
     }
   }
 
-  // Load a full game from SharedPreferences by ID
+  // Load a full game from storage by ID
   Future<void> _loadFullGame(String gameId, [SharedPreferences? prefsArg]) async {
     final prefs = prefsArg ?? await SharedPreferences.getInstance();
-    final gameJson = prefs.getString('game_$gameId');
+    final gameJson = await _store.read(gameId);
 
     if (gameJson == null) {
       LoggingService().warning(
@@ -384,13 +390,10 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       // Save the current game's JSON (API keys are excluded by toJson)
       final jsonString = _currentGame!.toJsonString();
 
-      await _checkedWrite(
-        prefs.setString('game_${_currentGame!.id}', jsonString),
-        'game_${_currentGame!.id}',
-      );
+      await _store.write(_currentGame!.id, jsonString);
       await ApiKeyStore.save(_currentGame!.aiConfig.aiApiKeys);
       LoggingService().debug(
-        'Saved game to SharedPreferences: ${_currentGame!.name} (ID: ${_currentGame!.id}) - JSON length: ${jsonString.length}',
+        'Saved game: ${_currentGame!.name} (ID: ${_currentGame!.id}) - JSON length: ${jsonString.length}',
         tag: 'GameProvider',
       );
 
@@ -458,15 +461,14 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
   /// them to the key store and rewrite the saves without them.
   Future<void> _migrateLegacyApiKeys(SharedPreferences prefs) async {
     for (final summary in _gameSummaries) {
-      final key = 'game_${summary.id}';
-      final raw = prefs.getString(key);
-      if (raw == null || !raw.contains('"aiApiKeys"')) continue;
       try {
+        final raw = await _store.read(summary.id);
+        if (raw == null || !raw.contains('"aiApiKeys"')) continue;
         final json = jsonDecode(raw) as Map<String, dynamic>;
         final keys = GameMigrations.extractLegacyApiKeys(json);
         if (keys.isNotEmpty) await ApiKeyStore.mergeMissing(keys);
         json.remove('aiApiKeys');
-        await _checkedWrite(prefs.setString(key, jsonEncode(json)), key);
+        await _store.write(summary.id, jsonEncode(json));
       } catch (e) {
         LoggingService().warning(
           'Could not migrate API keys for game ${summary.id}: $e',
@@ -571,9 +573,9 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
     if (_currentGame?.id == gameId) _saveTimer?.cancel();
     _gameSummaries.removeWhere((s) => s.id == gameId);
 
-    // Remove the game data from SharedPreferences
+    // Remove the game data
+    await _store.delete(gameId);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('game_$gameId');
     await prefs.remove('lastSessionId_$gameId');
 
     if (_currentGame?.id == gameId) {
@@ -964,8 +966,7 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
     if (_currentGame != null && _currentGame!.id == gameId) {
       json = _currentGame!.toJson();
     } else {
-      final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getString('game_$gameId');
+      final stored = await _store.read(gameId);
       if (stored == null) return null;
       json = jsonDecode(stored) as Map<String, dynamic>;
     }
@@ -1111,9 +1112,8 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       for (final game in games) {
         // Move any keys embedded in older exports into the key store.
         await _applyStoredApiKeys(game);
-        final key = 'game_${game.id}';
-        written.add(key);
-        await _checkedWrite(prefs.setString(key, game.toJsonString()), key);
+        written.add(game.id);
+        await _store.write(game.id, game.toJsonString());
         _gameSummaries.add(GameSummary.fromGame(game));
       }
       await _saveSummaries(prefs);
@@ -1121,9 +1121,9 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       _gameSummaries
         ..clear()
         ..addAll(summariesBefore);
-      for (final key in written) {
+      for (final id in written) {
         try {
-          await prefs.remove(key);
+          await _store.delete(id);
         } catch (_) {}
       }
       try {
@@ -1147,10 +1147,3 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
 }
 
 /// A storage write that reported failure (returned false) without throwing.
-class StorageWriteException implements Exception {
-  const StorageWriteException(this.key);
-  final String key;
-
-  @override
-  String toString() => 'Storage refused to save "$key"';
-}

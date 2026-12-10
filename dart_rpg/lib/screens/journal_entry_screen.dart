@@ -89,6 +89,7 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
     insertText: _insertTextAtCursor,
     addOracleRoll: addOracleRoll,
     isActive: () => mounted && _isEditing,
+    currentText: () => _editorController.text,
   );
 
   /// Inserts text at the cursor and schedules an autosave.

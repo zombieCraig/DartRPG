@@ -10,6 +10,10 @@ import '../utils/logging_service.dart';
 import '../utils/oracle_reference_processor.dart';
 import '../screens/oracles_screen.dart';
 import 'asset_detail_dialog.dart';
+import 'ai/ai_suggestion_panel.dart';
+import 'common/app_snackbar.dart';
+import 'journal/journal_insert_target.dart';
+import '../services/ai_text/story_prompts.dart';
 
 class OracleResultText extends StatefulWidget {
   final String text;
@@ -527,6 +531,26 @@ class _OracleResultDialogState extends State<OracleResultDialog> {
                   child: CircularProgressIndicator(),
                 ),
               ),
+
+            if (!_isLoading)
+              AiSuggestionPanel(
+                // A new roll starts a fresh suggestion.
+                key: ValueKey('$_roll|$_result'),
+                buttonLabel: 'Interpret with AI',
+                feature: 'oracle interpretation',
+                buildPrompt: (context) => StoryPrompts.interpretOracle(
+                  oracleName: widget.table.name,
+                  result: _result,
+                  details: [
+                    if (_text2 != null && widget.table.text2Label != null)
+                      '${widget.table.text2Label}: $_text2',
+                    for (final linked in _linkedResults)
+                      '${linked.table.name}: ${linked.result}',
+                  ],
+                  context: context,
+                ),
+                onInsert: _insertIntoJournal(),
+              ),
           ],
         ),
       ),
@@ -545,6 +569,16 @@ class _OracleResultDialogState extends State<OracleResultDialog> {
         ),
       ],
     );
+  }
+
+  /// Inserts into the journal entry being edited, if there is one.
+  void Function(String text)? _insertIntoJournal() {
+    final target = JournalInsertTarget.current;
+    if (target == null) return null;
+    return (text) {
+      target.insertText(AiSuggestionPanel.asJournalQuote(text));
+      showAppSnackBar(context, 'Added to journal entry');
+    };
   }
 
   void _rollOnOracle(OracleTable table) {

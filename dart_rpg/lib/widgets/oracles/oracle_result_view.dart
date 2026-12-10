@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/oracle.dart';
 import '../../models/journal_entry.dart';
 import '../oracle_result_text.dart';
+import '../ai/ai_suggestion_panel.dart';
+import '../../services/ai_text/story_prompts.dart';
 
 /// A widget for displaying the results of an oracle roll.
 class OracleResultView extends StatelessWidget {
@@ -10,6 +12,10 @@ class OracleResultView extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback onRollAgain;
   final Function(OracleRoll) onAddToJournal;
+
+  /// Inserts text into the entry being edited; when null, AI suggestions
+  /// can only be copied.
+  final void Function(String text)? onInsertText;
   
   const OracleResultView({
     super.key,
@@ -18,6 +24,7 @@ class OracleResultView extends StatelessWidget {
     required this.onClose,
     required this.onRollAgain,
     required this.onAddToJournal,
+    this.onInsertText,
   });
   
   @override
@@ -70,6 +77,23 @@ class OracleResultView extends StatelessWidget {
                 ),
               ),
             ],
+
+            AiSuggestionPanel(
+              buttonLabel: 'Interpret with AI',
+              feature: 'oracle interpretation',
+              buildPrompt: (context) => StoryPrompts.interpretOracle(
+                oracleName: table.name,
+                result: oracleRoll.result,
+                details: [
+                  for (final nested in oracleRoll.nestedRolls)
+                    '${nested.oracleName}: ${nested.result}',
+                ],
+                context: context,
+              ),
+              onInsert: onInsertText == null
+                  ? null
+                  : (text) => onInsertText!(AiSuggestionPanel.asJournalQuote(text)),
+            ),
           ],
         ),
       ),

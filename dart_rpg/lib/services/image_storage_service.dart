@@ -1,17 +1,81 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 import '../models/app_image.dart';
 import '../utils/logging_service.dart';
+import 'app_database.dart';
 
 /// A service for storing and managing images.
+///
+/// On web there is no file system, so image bytes go to IndexedDB and the
+/// image's [AppImage.localPath] is `idb:<id>`.
 class ImageStorageService {
+  /// [useIndexedDb] defaults to web; tests set it with an in-memory
+  /// [database].
+  ImageStorageService({AppDatabase? database, bool? useIndexedDb})
+      : _database = database,
+        _useIdb = useIndexedDb ?? kIsWeb;
+
   final LoggingService _loggingService = LoggingService();
-  
-  // In-memory storage for web platform
-  static final Map<String, AppImage> _webImages = {};
+  final AppDatabase? _database;
+  final bool _useIdb;
+  AppDatabase get _db => _database ?? AppDatabase.web;
+
+  static const String idbPrefix = 'idb:';
+
+  /// Whether [image]'s bytes are stored in IndexedDB.
+  static bool isStoredInIdb(AppImage image) =>
+      image.localPath.startsWith(idbPrefix);
+
+  /// Reads the bytes of an image stored in IndexedDB, or null if missing.
+  Future<Uint8List?> loadBytes(AppImage image) async {
+    if (!isStoredInIdb(image)) return null;
+    try {
+      final value = await _db.get(AppDatabase.imagesStore, image.id);
+      return value is Uint8List ? value : null;
+    } catch (e) {
+      _loggingService.error('Error reading image ${image.id}: $e',
+          tag: 'ImageStorageService', error: e);
+      return null;
+    }
+  }
+
+  /// Saves [bytes] as a new image (web: IndexedDB, elsewhere: a file).
+  Future<AppImage?> saveImageBytes(
+    Uint8List bytes, {
+    ImageSource source = ImageSource.gallery,
+    String? originalUrl,
+    Map<String, dynamic>? metadata,
+  }) async {
+    try {
+      final id = const Uuid().v4();
+      final String localPath;
+      if (_useIdb) {
+        await _db.put(AppDatabase.imagesStore, id, bytes);
+        localPath = '$idbPrefix$id';
+      } else {
+        final imagesDir = await _imagesDir;
+        if (imagesDir == null) return null;
+        final file = File('${imagesDir.path}/$id.jpg');
+        await file.writeAsBytes(bytes);
+        localPath = file.path;
+      }
+      return AppImage(
+        id: id,
+        localPath: localPath,
+        originalUrl: originalUrl,
+        source: source,
+        metadata: metadata,
+      );
+    } catch (e) {
+      _loggingService.error('Error saving image bytes: $e',
+          tag: 'ImageStorageService', error: e);
+      return null;
+    }
+  }
   
   /// Get the application documents directory
   Future<Directory?> get _appDir async {
@@ -65,24 +129,18 @@ class ImageStorageService {
         return null;
       }
       
-      // Generate a unique ID
-      final id = const Uuid().v4();
-      
-      if (kIsWeb) {
-        // On web, we just store the URL
-        final appImage = AppImage(
-          id: id,
-          localPath: url, // Use the URL as the path on web
-          originalUrl: url,
+      if (_useIdb) {
+        // Keep the bytes: provider URLs (e.g. AI images) expire.
+        return await saveImageBytes(
+          response.bodyBytes,
           source: ImageSource.url,
+          originalUrl: url,
           metadata: metadata,
         );
-        
-        // Store in memory
-        _webImages[id] = appImage;
-        
-        return appImage;
       } else {
+        // Generate a unique ID
+        final id = const Uuid().v4();
+
         // Get the images directory
         final imagesDir = await _imagesDir;
         if (imagesDir == null) return null;
@@ -120,20 +178,10 @@ class ImageStorageService {
       final id = const Uuid().v4();
       
       if (kIsWeb) {
-        // On web, we can't use the file system
-        // Instead, we create an AppImage with the original path
-        // and store it in memory
-        final appImage = AppImage(
-          id: id,
-          localPath: imageFile.path, // This will be a blob URL on web
-          source: ImageSource.gallery,
-          metadata: metadata,
-        );
-        
-        // Store in memory
-        _webImages[id] = appImage;
-        
-        return appImage;
+        // No file system on web: callers use saveImageBytes instead.
+        _loggingService.error('saveImageFromFile is not supported on web',
+            tag: 'ImageStorageService');
+        return null;
       } else {
         // Get the images directory
         final imagesDir = await _imagesDir;
@@ -166,9 +214,10 @@ class ImageStorageService {
   /// Delete an image
   Future<bool> deleteImage(AppImage image) async {
     try {
-      if (kIsWeb) {
-        // On web, we just remove it from memory
-        _webImages.remove(image.id);
+      if (_useIdb) {
+        if (isStoredInIdb(image)) {
+          await _db.delete(AppDatabase.imagesStore, image.id);
+        }
         return true;
       } else {
         // Delete the image file

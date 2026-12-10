@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../providers/image_manager_provider.dart';
+import '../../services/image_storage_service.dart';
 
 /// A widget for displaying images from either a URL or local storage.
 class AppImageWidget extends StatelessWidget {
@@ -72,6 +74,49 @@ class AppImageWidget extends StatelessWidget {
           final image = imageManager.getImageById(imageId!);
 
           if (image != null) {
+            // Web images kept in IndexedDB (see ImageStorageService).
+            if (ImageStorageService.isStoredInIdb(image)) {
+              return FutureBuilder<Uint8List?>(
+                future: imageManager.loadImageBytes(image),
+                initialData: imageManager.loadedImageBytes(image),
+                builder: (context, snapshot) {
+                  final bytes = snapshot.data;
+                  if (bytes == null &&
+                      snapshot.connectionState != ConnectionState.done) {
+                    return placeholder ?? defaultPlaceholder;
+                  }
+                  if (bytes != null) {
+                    return Image.memory(
+                      bytes,
+                      width: width,
+                      height: height,
+                      fit: fit,
+                      cacheWidth: cw,
+                      cacheHeight: ch,
+                      gaplessPlayback: true,
+                      errorBuilder: (context, error, stackTrace) =>
+                          errorWidget ?? defaultErrorWidget,
+                    );
+                  }
+                  // Bytes missing: the original link may still work.
+                  final url = image.originalUrl;
+                  if (url != null && url.isNotEmpty) {
+                    return Image.network(
+                      url,
+                      width: width,
+                      height: height,
+                      fit: fit,
+                      cacheWidth: cw,
+                      cacheHeight: ch,
+                      errorBuilder: (context, error, stackTrace) =>
+                          errorWidget ?? defaultErrorWidget,
+                    );
+                  }
+                  return errorWidget ?? defaultErrorWidget;
+                },
+              );
+            }
+
             // On web, we can't use Image.file
             if (kIsWeb) {
               // If the image has an original URL, use that

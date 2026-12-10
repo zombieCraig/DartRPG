@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,7 +10,14 @@ import '../utils/logging_service.dart';
 
 /// A provider for managing images in the application.
 class ImageManagerProvider extends ChangeNotifier {
-  final ImageStorageService _storageService = ImageStorageService();
+  ImageManagerProvider({ImageStorageService? storageService})
+      : _storageService = storageService ?? ImageStorageService();
+
+  final ImageStorageService _storageService;
+
+  /// Bytes of IndexedDB-stored images, read once per image.
+  final Map<String, Future<Uint8List?>> _bytesCache = {};
+  final Map<String, Uint8List> _loadedBytes = {};
   final LoggingService _loggingService = LoggingService();
   
   List<AppImage> _images = [];
@@ -27,9 +35,24 @@ class ImageManagerProvider extends ChangeNotifier {
         final List<dynamic> decoded = jsonDecode(imagesJson);
         _images = decoded.map((json) => AppImage.fromJson(json)).toList();
         
+        // Uploads made on web before images were kept in IndexedDB were
+        // stored as blob: links, which the browser discards on reload.
+        final before = _images.length;
+        _images = _images
+            .where((image) => !image.localPath.startsWith('blob:'))
+            .toList();
+        if (_images.length != before) {
+          _loggingService.warning(
+            'Removed ${before - _images.length} unrecoverable web image(s)',
+            tag: 'ImageManagerProvider',
+          );
+          await _saveImagesToPrefs();
+        }
+
         if (!kIsWeb) {
           // On native platforms, verify that all image files still exist
           _images = _images.where((image) {
+            if (ImageStorageService.isStoredInIdb(image)) return true;
             final file = File(image.localPath);
             return file.existsSync();
           }).toList();
@@ -86,6 +109,33 @@ class ImageManagerProvider extends ChangeNotifier {
     }
   }
   
+  /// Add an image from raw bytes (e.g. a picked file on web).
+  Future<AppImage?> addImageFromBytes(Uint8List bytes,
+      {Map<String, dynamic>? metadata}) async {
+    final image =
+        await _storageService.saveImageBytes(bytes, metadata: metadata);
+    if (image != null) {
+      _images.add(image);
+      await _saveImagesToPrefs();
+      notifyListeners();
+    }
+    return image;
+  }
+
+  /// The bytes of [image] if it is stored in IndexedDB (web), else null.
+  Future<Uint8List?> loadImageBytes(AppImage image) {
+    if (!ImageStorageService.isStoredInIdb(image)) return Future.value(null);
+    return _bytesCache[image.id] ??=
+        _storageService.loadBytes(image).then((bytes) {
+      if (bytes != null) _loadedBytes[image.id] = bytes;
+      return bytes;
+    });
+  }
+
+  /// Bytes already read by [loadImageBytes], so rebuilds draw the image at
+  /// once instead of flashing a loading placeholder.
+  Uint8List? loadedImageBytes(AppImage image) => _loadedBytes[image.id];
+
   /// Add an image from a file
   Future<AppImage?> addImageFromFile(File imageFile, {Map<String, dynamic>? metadata}) async {
     try {
@@ -118,6 +168,8 @@ class ImageManagerProvider extends ChangeNotifier {
         final success = await _storageService.deleteImage(image);
         
         if (success) {
+          _bytesCache.remove(imageId)?.ignore();
+          _loadedBytes.remove(imageId);
           _images.removeAt(imageIndex);
           await _saveImagesToPrefs();
           notifyListeners();

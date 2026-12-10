@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A custom painter that draws a progress box with 0-4 ticks
 class ProgressBoxPainter extends CustomPainter {

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/game_provider.dart';
@@ -8,6 +8,7 @@ import 'providers/image_manager_provider.dart';
 import 'providers/ai_image_provider.dart';
 import 'screens/game_selection_screen.dart';
 import 'utils/logging_service.dart';
+import 'widgets/common/legacy_material_bridge.dart';
 
 void main() {
   // Initialize logging service
@@ -50,6 +51,8 @@ class MyApp extends StatelessWidget {
                 theme: settings.getTheme(false),
                 darkTheme: settings.getTheme(true),
                 themeMode: settings.themeMode,
+                builder: (context, child) =>
+                    LegacyMaterialBridge(child: child!),
                 home: const GameSelectionScreen(),
                 // Custom page transitions
                 onGenerateRoute: (settings) {

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Returns the color associated with a move outcome.
 Color getOutcomeColor(String outcome) {

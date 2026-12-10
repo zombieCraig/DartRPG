@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:dart_rpg/models/oracle.dart';
 import 'package:dart_rpg/models/node_type_info.dart';
 import 'package:dart_rpg/utils/logging_service.dart';

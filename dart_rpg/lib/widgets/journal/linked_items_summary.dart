@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import '../../providers/game_provider.dart';
@@ -9,6 +9,7 @@ import '../../models/location.dart';
 import '../../models/journal_entry.dart';
 import '../../utils/outcome_utils.dart';
 import '../../widgets/common/app_image_widget.dart';
+import '../common/legacy_material_bridge.dart';
 
 class LinkedItemsSummary extends StatefulWidget {
   final JournalEntry journalEntry;
@@ -514,7 +515,7 @@ class _LinkedItemsSummaryState extends State<LinkedItemsSummary> {
                   const SizedBox(height: 8),
                   MarkdownBody(
                     data: description,
-                    styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                    styleSheet: markdownStyleSheetOf(context).copyWith(
                       p: Theme.of(context).textTheme.bodyMedium,
                     ),
                     selectable: true,

@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A custom painter that renders a hacker-themed grid background with pulsating effects.
 class HackerGridPainter extends CustomPainter {

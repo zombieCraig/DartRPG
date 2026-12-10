@@ -1,5 +1,5 @@
 import 'package:collection/collection.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../models/clock.dart';
 import '../../models/faction.dart';
 import 'faction_dialog.dart';

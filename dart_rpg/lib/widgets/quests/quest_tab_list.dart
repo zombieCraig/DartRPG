@@ -1,5 +1,5 @@
 import 'package:collection/collection.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../models/character.dart';
 import '../../models/quest.dart';
 import 'quest_card.dart';

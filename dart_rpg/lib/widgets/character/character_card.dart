@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../models/character.dart';
 import '../../utils/asset_utils.dart';
 import '../../widgets/common/app_image_widget.dart';

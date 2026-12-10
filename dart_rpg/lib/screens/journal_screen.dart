@@ -1,5 +1,5 @@
 import 'package:collection/collection.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -15,6 +15,7 @@ import '../widgets/journal/begin_session_dialog.dart';
 import '../widgets/journal/end_session_dialog.dart';
 import '../widgets/common/app_snackbar.dart';
 import '../utils/file_export.dart';
+import '../widgets/common/legacy_material_bridge.dart';
 
 class JournalScreen extends StatefulWidget {
   final String gameId;
@@ -323,7 +324,7 @@ class _JournalScreenState extends State<JournalScreen> {
                 child: SingleChildScrollView(
                   child: MarkdownBody(
                     data: entry.content,
-                    styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                    styleSheet: markdownStyleSheetOf(context).copyWith(
                       p: Theme.of(context).textTheme.bodyMedium,
                       textAlign: WrapAlignment.start,
                     ),

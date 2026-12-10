@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Returns the appropriate color for an asset based on its category.
 Color getAssetCategoryColor(String category, {bool isDarkMode = false}) {

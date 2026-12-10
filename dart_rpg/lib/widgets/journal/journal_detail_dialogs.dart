@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:provider/provider.dart';
 import '../../models/journal_entry.dart';
 import '../../models/character.dart';
 import '../../models/location.dart';
 import '../../providers/datasworn_provider.dart';
+import '../common/legacy_material_bridge.dart';
 
 /// Static methods for showing detail dialogs for journal-linked items.
 class JournalDetailDialogs {
@@ -41,7 +42,7 @@ class JournalDetailDialogs {
                 if (description != null) ...[
                   MarkdownBody(
                     data: description,
-                    styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                    styleSheet: markdownStyleSheetOf(context).copyWith(
                       p: Theme.of(context).textTheme.bodyMedium,
                       textAlign: WrapAlignment.start,
                     ),

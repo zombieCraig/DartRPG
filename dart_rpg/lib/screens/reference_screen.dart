@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'moves_screen.dart';
 import 'oracles_screen.dart';
 import 'assets_screen.dart';

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../models/move.dart';
 
 /// A panel for handling moves that don't require a roll.

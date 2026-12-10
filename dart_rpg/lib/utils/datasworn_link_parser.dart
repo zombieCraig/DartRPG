@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:provider/provider.dart';
 import '../providers/datasworn_provider.dart';
@@ -11,6 +11,7 @@ import '../utils/logging_service.dart';
 import '../widgets/asset_detail_dialog.dart';
 import '../widgets/moves/move_oracle_panel.dart';
 import '../widgets/journal/journal_insert_target.dart';
+import '../widgets/common/legacy_material_bridge.dart';
 
 class DataswornLink {
   final String displayText;
@@ -684,7 +685,7 @@ class _MoveDetailDialog extends StatelessWidget {
             if (move.description != null) ...[
               MarkdownBody(
                 data: move.description!,
-                styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                styleSheet: markdownStyleSheetOf(context).copyWith(
                   p: Theme.of(context).textTheme.bodyMedium,
                 ),
                 selectable: true,

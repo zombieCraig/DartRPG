@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A callback that provides the next message to display in the console animation.
 /// Returns null when there are no more messages to display.

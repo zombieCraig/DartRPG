@@ -5,6 +5,7 @@ import '../providers/ai_config_provider.dart';
 import '../providers/game_provider.dart';
 import '../providers/datasworn_provider.dart';
 import '../transitions/navigation_service.dart';
+import '../models/ai_config.dart';
 import '../models/game.dart';
 import '../widgets/sentient_ai_settings_widget.dart';
 import '../widgets/ai_image_generation_settings_widget.dart';
@@ -30,11 +31,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
   String? _sentientAiImagePath;
   
   // AI Image Generation settings
-  bool _aiImageGenerationEnabled = false;
-  String? _aiImageProvider;
-  String? _openaiModel = 'dall-e-2'; // Default OpenAI model
-  Map<String, String> _aiApiKeys = {};
-  Map<String, String> _aiArtisticDirections = {};
+  AiConfig? _imageSettings;
 
   @override
   void dispose() {
@@ -58,20 +55,8 @@ class _NewGameScreenState extends State<NewGameScreen> {
   }
   
   // Callback for when AI Image Generation settings change
-  void _onAiImageGenerationSettingsChanged(
-    bool enabled,
-    String? provider,
-    String? openaiModel,
-    Map<String, String>? apiKeys,
-    Map<String, String>? artisticDirections,
-  ) {
-    setState(() {
-      _aiImageGenerationEnabled = enabled;
-      _aiImageProvider = provider;
-      _openaiModel = openaiModel;
-      _aiApiKeys = apiKeys ?? {};
-      _aiArtisticDirections = artisticDirections ?? {};
-    });
+  void _onAiImageGenerationSettingsChanged(AiConfig draft) {
+    _imageSettings = draft;
   }
 
   @override
@@ -89,20 +74,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
             sentientAiName: _sentientAiName,
             sentientAiPersona: _sentientAiPersona,
             sentientAiImagePath: _sentientAiImagePath,
-            aiImageGenerationEnabled: _aiImageGenerationEnabled,
-            aiImageProvider: _aiImageProvider,
-            openaiModel: _openaiModel,
           );
-          
-          // Add API keys to the temp game
-          for (final entry in _aiApiKeys.entries) {
-            tempGame.aiConfig.setAiApiKey(entry.key, entry.value);
-          }
-          
-          // Add artistic directions to the temp game
-          for (final entry in _aiArtisticDirections.entries) {
-            tempGame.aiConfig.setAiArtisticDirection(entry.key, entry.value);
-          }
           
           return Padding(
             padding: const EdgeInsets.all(16.0),
@@ -199,7 +171,8 @@ class _NewGameScreenState extends State<NewGameScreen> {
       try {
         final gameProvider = Provider.of<GameProvider>(context, listen: false);
         final dataswornProvider = Provider.of<DataswornProvider>(context, listen: false);
-        
+        final aiConfigProvider = Provider.of<AiConfigProvider>(context, listen: false);
+
         // Create the game with all settings
         await gameProvider.createGame(
           _nameController.text,
@@ -212,14 +185,15 @@ class _NewGameScreenState extends State<NewGameScreen> {
         );
         
         // Set AI Image Generation settings in a single batch call
-        if (_aiImageGenerationEnabled) {
-          final aiConfigProvider = Provider.of<AiConfigProvider>(context, listen: false);
+        final images = _imageSettings;
+        if (images != null && images.aiImageGenerationEnabled) {
           await aiConfigProvider.updateAiConfig(
-            aiImageGenerationEnabled: _aiImageGenerationEnabled,
-            aiImageProvider: _aiImageProvider,
-            openaiModel: (_aiImageProvider == 'openai') ? _openaiModel : null,
-            apiKeys: _aiApiKeys.isNotEmpty ? _aiApiKeys : null,
-            artisticDirections: _aiArtisticDirections.isNotEmpty ? _aiArtisticDirections : null,
+            aiImageGenerationEnabled: true,
+            aiImageProvider: images.aiImageProvider,
+            imageModel: images.imageModel,
+            customImageEndpoint: images.customImageEndpoint,
+            apiKeys: images.aiApiKeys.isNotEmpty ? images.aiApiKeys : null,
+            artisticDirection: images.savedArtisticDirection,
           );
         }
         

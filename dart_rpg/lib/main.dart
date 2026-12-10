@@ -10,15 +10,23 @@ import 'providers/ai_image_provider.dart';
 import 'screens/game_selection_screen.dart';
 import 'utils/logging_service.dart';
 import 'widgets/common/legacy_material_bridge.dart';
+import 'services/openrouter_auth.dart';
 import 'services/persistent_storage.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
   // Initialize logging service
   final logger = LoggingService();
   logger.info('Starting Fe-Runners Journal app', tag: 'Main');
 
   // Best effort: keep the browser from clearing saved games and images.
   unawaited(requestPersistentStorage());
+
+  // Web: finish "Sign in with OpenRouter" if the page is the sign-in return.
+  // Done before any game loads, so the new key is in place when it does.
+  await OpenRouterAuth.completeRedirectSignIn()
+      .timeout(const Duration(seconds: 20), onTimeout: () {});
 
   runApp(const MyApp());
 }

@@ -71,7 +71,6 @@ class Game {
     String? sentientAiImagePath,
     bool aiImageGenerationEnabled = false,
     String? aiImageProvider,
-    String? openaiModel = 'dall-e-2',
     Map<String, String>? aiApiKeys,
     Map<String, String>? aiArtisticDirections,
     Map<String, String?>? selectedTruths,
@@ -96,7 +95,6 @@ class Game {
           sentientAiImagePath: sentientAiImagePath,
           aiImageGenerationEnabled: aiImageGenerationEnabled,
           aiImageProvider: aiImageProvider,
-          openaiModel: openaiModel,
           aiApiKeys: aiApiKeys,
           aiArtisticDirections: aiArtisticDirections,
         ) {

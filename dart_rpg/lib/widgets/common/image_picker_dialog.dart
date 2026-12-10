@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:collection/collection.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart' as picker;
 import '../../models/app_image.dart';
@@ -10,7 +11,9 @@ import '../../providers/ai_config_provider.dart';
 import '../../providers/ai_image_provider.dart';
 import '../../providers/game_provider.dart';
 import '../../providers/image_manager_provider.dart';
+import '../../services/ai_image/image_backend.dart';
 import '../../utils/logging_service.dart';
+import 'app_image_widget.dart';
 import '../../screens/game_settings_screen.dart';
 import 'app_snackbar.dart';
 import 'dialog_box.dart';
@@ -224,56 +227,12 @@ class _ImagePickerDialogState extends State<ImagePickerDialog> with SingleTicker
                 'type': 'saved',
                 'imageId': _selectedImageId,
               });
-            } else if (!kIsWeb && activeTab == 3 && _selectedAiImage != null) {
-              // AI tab - Ensure the image is saved to permanent storage
-              final imageManagerProvider = Provider.of<ImageManagerProvider>(context, listen: false);
-              
-              // Check if the image is already in the image manager
-              final existingImage = imageManagerProvider.getImageById(_selectedAiImage!.id);
-              
-              if (existingImage != null) {
-                // Image is already saved, just return the ID
-                Navigator.pop(context, {
-                  'type': 'saved',  // Use 'saved' type since it's now in permanent storage
-                  'imageId': existingImage.id,
-                });
-              } else {
-                // Show loading indicator
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Saving image...'),
-                    duration: Duration(seconds: 1),
-                  ),
-                );
-                
-                // Save the image to permanent storage
-                AppImage? savedImage;
-                
-                if (!kIsWeb) {
-                  // On non-web platforms, we can use File
-                  final imageFile = File(_selectedAiImage!.localPath);
-                  savedImage = await imageManagerProvider.addImageFromFile(
-                    imageFile,
-                    metadata: _selectedAiImage!.metadata,
-                  );
-                } else {
-                  // On web, we can't use File, so we'll just use the existing image
-                  // This is a workaround since we can't create a File from a path on web
-                  savedImage = _selectedAiImage;
-                }
-                
-                if (savedImage != null) {
-                  if (!context.mounted) return;
-                  Navigator.pop(context, {
-                    'type': 'saved',  // Use 'saved' type since it's now in permanent storage
-                    'imageId': savedImage.id,
-                  });
-                } else {
-                  // Failed to save image
-                  if (!context.mounted) return;
-                  showAppSnackBar(context, 'Failed to save image', type: SnackType.error);
-                }
-              }
+            } else if (activeTab == 3 && _selectedAiImage != null) {
+              // AI tab: generated images are saved as soon as they arrive.
+              Navigator.pop(context, {
+                'type': 'saved',
+                'imageId': _selectedAiImage!.id,
+              });
             } else {
               // No valid selection
               showAppSnackBar(context, 'Please select an image', type: SnackType.error);
@@ -415,7 +374,8 @@ class _ImagePickerDialogState extends State<ImagePickerDialog> with SingleTicker
               ),
               const SizedBox(height: 8),
               const Text(
-                'To use this feature, you need to enable AI Image Generation in the Game Settings and configure an API key.',
+                'Turn on AI Image Generation in Game Settings and connect '
+                'an image provider, such as an OpenRouter account.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
@@ -470,7 +430,7 @@ class _ImagePickerDialogState extends State<ImagePickerDialog> with SingleTicker
             width: double.infinity,
             child: ElevatedButton.icon(
               icon: const Icon(Icons.auto_awesome),
-              label: const Text('Generate Images'),
+              label: Text(_generatedImages.isEmpty ? 'Generate Image' : 'Generate Another'),
               onPressed: _isGeneratingImages ? null : () => _generateImages(context),
             ),
           ),
@@ -655,250 +615,97 @@ class _ImagePickerDialogState extends State<ImagePickerDialog> with SingleTicker
   
   /// Build an image preview for an AppImage
   Widget _buildAppImagePreview(AppImage image, bool isSelected) {
-    if (kIsWeb) {
-      // On web, we try to use the original URL if available
-      if (image.originalUrl != null && image.originalUrl!.isNotEmpty) {
-        return Image.network(
-          image.originalUrl!,
-          fit: BoxFit.cover,
-          cacheWidth: (120 * MediaQuery.devicePixelRatioOf(context)).toInt(),
-          errorBuilder: (context, error, stackTrace) {
-            return Center(
-              child: Icon(
-                Icons.image,
-                size: 40,
-                color: isSelected ? Theme.of(context).colorScheme.primary : Colors.grey[400],
-              ),
-            );
-          },
-        );
-      } else {
-        // If no URL is available, show an icon
-        return Center(
-          child: Icon(
-            Icons.image,
-            size: 40,
-            color: isSelected ? Theme.of(context).colorScheme.primary : Colors.grey[400],
-          ),
-        );
-      }
-    } else {
-      // On native platforms, we can use Image.file
-      return Image.file(
-        File(image.localPath),
-        fit: BoxFit.cover,
-        cacheWidth: (120 * MediaQuery.devicePixelRatioOf(context)).toInt(),
-        errorBuilder: (context, error, stackTrace) {
-          return const Center(
-            child: Icon(Icons.broken_image),
-          );
-        },
-      );
+    return AppImageWidget(
+      imageId: image.id,
+      fit: BoxFit.cover,
+      errorWidget: Center(
+        child: Icon(
+          Icons.broken_image,
+          color: isSelected
+              ? Theme.of(context).colorScheme.primary
+              : Theme.of(context).colorScheme.outline,
+        ),
+      ),
+    );
+  }
+
+  /// The picture of the first character linked to the journal entry being
+  /// illustrated, used as a reference by models that accept one.
+  Future<Uint8List?> _referenceImageBytes(
+      GameProvider gameProvider, ImageManagerProvider images) async {
+    final entry = widget.contextObject;
+    if (entry is! JournalEntry || entry.linkedCharacterIds.isEmpty) return null;
+    final character = gameProvider.currentGame?.characters
+        .firstWhereOrNull((c) => c.id == entry.linkedCharacterIds.first);
+    final imageId = character?.imageId;
+    if (imageId == null || imageId.isEmpty) return null;
+    final image = images.getImageById(imageId);
+    if (image == null) return null;
+    try {
+      if (kIsWeb) return await images.loadImageBytes(image);
+      return await File(image.localPath).readAsBytes();
+    } catch (e) {
+      _loggingService.warning('Could not read reference image: $e',
+          tag: 'ImagePickerDialog');
+      return null;
     }
   }
-  
-  /// Generate images using the AI provider
+
+  /// Generates one image and adds it to the list. Each press makes one
+  /// more image, so the player only pays for what they ask for.
   Future<void> _generateImages(BuildContext context) async {
-    // Get the game provider and AI image provider
     final gameProvider = Provider.of<GameProvider>(context, listen: false);
     final aiImageProvider = Provider.of<AiImageProvider>(context, listen: false);
-    final imageManagerProvider = Provider.of<ImageManagerProvider>(context, listen: false);
-    
-    // Check if the prompt is empty
-    if (_promptController.text.isEmpty) {
-      setState(() {
-        _generationError = 'Please enter a prompt';
-      });
+    final imageManagerProvider =
+        Provider.of<ImageManagerProvider>(context, listen: false);
+    final config = gameProvider.currentGame?.aiConfig;
+    final prompt = _promptController.text.trim();
+
+    if (config == null) return;
+    if (prompt.isEmpty) {
+      setState(() => _generationError = 'Please enter a prompt');
       return;
     }
-    
-    // Get the API key and provider
-    final provider = gameProvider.currentGame!.aiConfig.aiImageProvider;
-    final apiKey = gameProvider.currentGame!.aiConfig.getAiApiKey(provider!);
-    
-    if (apiKey == null) {
-      setState(() {
-        _generationError = 'API key not found';
-      });
-      return;
-    }
-    
-    // Clear any previous error
+
     setState(() {
       _isGeneratingImages = true;
       _generationError = null;
     });
-    
+
     try {
-      // Generate images
-      List<AppImage> generatedImages;
-      
-      // Check if there's a referenced character ID in the context object
-      String? referencedCharacterId;
-      if (widget.contextObject is JournalEntry && widget.contextObject.linkedCharacterIds.isNotEmpty) {
-        referencedCharacterId = widget.contextObject.linkedCharacterIds.first;
+      final reference =
+          await _referenceImageBytes(gameProvider, imageManagerProvider);
+      final result = await aiImageProvider.generate(config, prompt,
+          referenceImage: reference);
+      final saved = await imageManagerProvider.addImageFromBytes(
+        result.image.bytes,
+        metadata: {
+          'usage': 'ai_generated',
+          'prompt': prompt,
+          'provider': config.aiImageProvider,
+          'model': result.model,
+          'source': 'ai',
+        },
+      );
+      if (saved == null) {
+        throw const ImageGenerationException(
+            'The image was generated but could not be saved.');
       }
-      
-      // Get the character if available
-      dynamic referencedCharacter;
-      if (referencedCharacterId != null) {
-        try {
-          referencedCharacter = gameProvider.currentGame!.characters.firstWhere(
-            (c) => c.id == referencedCharacterId
-          );
-        } catch (e) {
-          // Character not found, ignore
-        }
-      }
-      
-      // Create metadata with subject reference if character has an image
-      Map<String, dynamic> metadata = {
-        'usage': 'ai_generated',
-        'prompt': _promptController.text,
-      };
-      
-      if (provider == 'minimax') {
-        // Add subject_reference if character has an image
-        if (referencedCharacter != null) {
-          String? imageUrl;
-          String? imagePath;
-          
-          // Check if character has a URL-based image
-          if (referencedCharacter.imageUrl != null && referencedCharacter.imageUrl!.isNotEmpty) {
-            imageUrl = referencedCharacter.imageUrl;
-            
-            // Add subject_reference with URL
-            metadata['subject_reference'] = [{
-              'type': 'character',
-              'image_file': imageUrl
-            }];
-            
-            _loggingService.debug(
-              'Using character image URL for subject_reference: $imageUrl',
-              tag: 'ImagePickerDialog',
-            );
-          } 
-          // Check if character has a local image
-          else if (referencedCharacter.imageId != null && referencedCharacter.imageId!.isNotEmpty) {
-            // Get the image from the image manager
-            final imageManagerProvider = Provider.of<ImageManagerProvider>(context, listen: false);
-            final image = imageManagerProvider.getImageById(referencedCharacter.imageId!);
-            
-            if (image != null) {
-              imagePath = image.localPath;
-              
-              // Add subject_reference with local file path
-              metadata['subject_reference_file_path'] = imagePath;
-              metadata['subject_reference_character_id'] = referencedCharacterId;
-              
-              _loggingService.debug(
-                'Using character image file for subject_reference: $imagePath',
-                tag: 'ImagePickerDialog',
-              );
-            }
-          }
-        }
-        
-        generatedImages = await aiImageProvider.generateImagesWithMinimax(
-          prompt: _promptController.text,
-          apiKey: apiKey,
-          metadata: metadata,
-        );
-      } else if (provider == 'openai') {
-        // Get the OpenAI model from the game settings
-        final openaiModel = gameProvider.currentGame!.aiConfig.openaiModel ?? 'dall-e-2';
-        
-        // Add model to metadata
-        metadata['model'] = openaiModel;
-        
-        // Prepare reference image for image editing if available
-        File? referenceImage;
-        if (!kIsWeb && referencedCharacter != null && referencedCharacter.imageId != null) {
-          // Get the image from the image manager
-          final image = imageManagerProvider.getImageById(referencedCharacter.imageId!);
-          if (image != null) {
-            referenceImage = File(image.localPath);
-            
-            _loggingService.debug(
-              'Using character image file for OpenAI reference image: ${image.localPath}',
-              tag: 'ImagePickerDialog',
-            );
-          }
-        }
-        
-        // Set moderation level for gpt-image-1
-        String? moderationLevel;
-        if (openaiModel == 'gpt-image-1') {
-          moderationLevel = 'low'; // Default to low moderation
-        }
-        
-        // Generate images with OpenAI
-        generatedImages = await aiImageProvider.generateImagesWithOpenAI(
-          prompt: _promptController.text,
-          apiKey: apiKey,
-          model: openaiModel,
-          moderationLevel: moderationLevel,
-          referenceImage: referenceImage,
-          metadata: metadata,
-        );
-      } else if (provider == 'stability') {
-        generatedImages = await aiImageProvider.generateImagesWithStability(
-          prompt: _promptController.text,
-          apiKey: apiKey,
-          metadata: metadata,
-        );
-      } else if (provider == 'google_imagen') {
-        generatedImages = await aiImageProvider.generateImagesWithGoogleImagen(
-          prompt: _promptController.text,
-          apiKey: apiKey,
-          metadata: metadata,
-        );
-      } else if (provider == 'fal') {
-        generatedImages = await aiImageProvider.generateImagesWithFal(
-          prompt: _promptController.text,
-          apiKey: apiKey,
-          metadata: metadata,
-        );
-      } else {
-        throw Exception('Unsupported provider: $provider');
-      }
-      
-      // Save the generated images to the ImageManagerProvider and keep track of the saved images
-      final List<AppImage> savedImages = [];
-      
-      for (final image in generatedImages) {
-        AppImage? savedImage;
-        
-        if (!kIsWeb) {
-          // On non-web platforms, we can use File
-          savedImage = await imageManagerProvider.addImageFromFile(
-            File(image.localPath),
-            metadata: image.metadata,
-          );
-        } else {
-          // On web, we can't use File, so we'll just use the existing image
-          savedImage = image;
-        }
-        
-        if (savedImage != null) {
-          savedImages.add(savedImage);
-        }
-      }
-      
-      // Update the state with the saved images
+      if (!mounted) return;
       setState(() {
-        _generatedImages = savedImages.isNotEmpty ? savedImages : generatedImages;
+        _generatedImages = [saved, ..._generatedImages];
+        _selectedAiImage = saved;
         _isGeneratingImages = false;
-        
-        // Select the first image by default
-        if (_generatedImages.isNotEmpty) {
-          _selectedAiImage = _generatedImages.first;
-        }
       });
     } catch (e) {
+      _loggingService.error('Image generation failed',
+          tag: 'ImagePickerDialog', error: e);
+      if (!mounted) return;
       setState(() {
         _isGeneratingImages = false;
-        _generationError = 'Failed to generate images: ${e.toString()}';
+        _generationError = e is ImageGenerationException
+            ? e.message
+            : 'Failed to generate the image: $e';
       });
     }
   }

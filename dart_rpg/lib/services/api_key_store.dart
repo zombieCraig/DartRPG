@@ -37,6 +37,13 @@ class ApiKeyStore {
     }
   }
 
+  /// Stores [key] for [provider], replacing any existing key.
+  static Future<void> setKey(String provider, String key) async {
+    final keys = await load();
+    keys[provider] = key;
+    await save(keys);
+  }
+
   /// Adds [keys] for providers that don't already have a stored key.
   /// Returns the merged result.
   static Future<Map<String, String>> mergeMissing(

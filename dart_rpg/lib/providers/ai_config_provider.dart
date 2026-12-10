@@ -69,83 +69,61 @@ class AiConfigProvider extends ChangeNotifier {
   // AI Image Generation methods
   // ---------------------------------------------------------------------------
 
-  Future<void> updateAiImageGenerationEnabled(bool enabled) async {
+  Future<void> _updateImageSettings(void Function(AiConfig config) change) async {
     if (_gameProvider.currentGame == null) throw Exception('No game selected');
-    if (_gameProvider.currentGame!.aiConfig.aiImageGenerationEnabled == enabled) return;
-    _gameProvider.currentGame!.aiConfig.aiImageGenerationEnabled = enabled;
+    change(_gameProvider.currentGame!.aiConfig);
     notifyListeners();
     _gameProvider.notifyListeners();
     await _gameProvider.saveGame();
   }
 
-  Future<void> updateAiImageProvider(String? provider) async {
-    if (_gameProvider.currentGame == null) throw Exception('No game selected');
-    if (_gameProvider.currentGame!.aiConfig.aiImageProvider == provider) return;
-    _gameProvider.currentGame!.aiConfig.aiImageProvider = provider;
-    notifyListeners();
-    _gameProvider.notifyListeners();
-    await _gameProvider.saveGame();
-  }
+  Future<void> updateAiImageGenerationEnabled(bool enabled) =>
+      _updateImageSettings((c) => c.aiImageGenerationEnabled = enabled);
 
-  Future<void> updateOpenAiModel(String model) async {
-    if (_gameProvider.currentGame == null) throw Exception('No game selected');
-    if (_gameProvider.currentGame!.aiConfig.openaiModel == model) return;
-    _gameProvider.currentGame!.aiConfig.openaiModel = model;
-    notifyListeners();
-    _gameProvider.notifyListeners();
-    await _gameProvider.saveGame();
-  }
+  /// Switching provider forgets the model, which belongs to the old one.
+  Future<void> updateAiImageProvider(String? provider) =>
+      _updateImageSettings((c) {
+        if (c.aiImageProvider != provider) c.imageModel = null;
+        c.aiImageProvider = provider;
+        c.retiredImageProvider = null;
+      });
 
-  Future<void> updateAiApiKey(String provider, String apiKey) async {
-    if (_gameProvider.currentGame == null) throw Exception('No game selected');
-    if (_gameProvider.currentGame!.aiConfig.getAiApiKey(provider) == apiKey) return;
-    _gameProvider.currentGame!.aiConfig.setAiApiKey(provider, apiKey);
-    notifyListeners();
-    _gameProvider.notifyListeners();
-    await _gameProvider.saveGame();
-  }
+  Future<void> updateImageModel(String? model) => _updateImageSettings(
+      (c) => c.imageModel = (model == null || model.trim().isEmpty) ? null : model.trim());
 
-  Future<void> updateAiArtisticDirection(String provider, String artisticDirection) async {
-    if (_gameProvider.currentGame == null) throw Exception('No game selected');
-    if (_gameProvider.currentGame!.aiConfig.getAiArtisticDirection(provider) == artisticDirection) return;
-    _gameProvider.currentGame!.aiConfig.setAiArtisticDirection(provider, artisticDirection);
-    notifyListeners();
-    _gameProvider.notifyListeners();
-    await _gameProvider.saveGame();
-  }
+  Future<void> updateCustomImageEndpoint(String? url) => _updateImageSettings(
+      (c) => c.customImageEndpoint = (url == null || url.trim().isEmpty) ? null : url.trim());
 
-  Future<void> removeAiApiKey(String provider) async {
-    if (_gameProvider.currentGame == null) throw Exception('No game selected');
-    if (!_gameProvider.currentGame!.aiConfig.aiApiKeys.containsKey(provider)) return;
-    _gameProvider.currentGame!.aiConfig.removeAiApiKey(provider);
-    notifyListeners();
-    _gameProvider.notifyListeners();
-    await _gameProvider.saveGame();
-  }
+  Future<void> updateArtisticDirection(String direction) =>
+      _updateImageSettings((c) => c.artisticDirection = direction);
 
-  /// Batch update AI config settings (reduces multiple save/notify cycles to one).
+  Future<void> updateAiApiKey(String provider, String apiKey) =>
+      _updateImageSettings((c) => c.setAiApiKey(provider, apiKey));
+
+  Future<void> removeAiApiKey(String provider) =>
+      _updateImageSettings((c) => c.removeAiApiKey(provider));
+
+  /// Applies image settings chosen on the new-game screen in one save.
   Future<void> updateAiConfig({
     bool? aiImageGenerationEnabled,
     String? aiImageProvider,
-    String? openaiModel,
+    String? imageModel,
+    String? customImageEndpoint,
     Map<String, String>? apiKeys,
-    Map<String, String>? artisticDirections,
-  }) async {
-    if (_gameProvider.currentGame == null) throw Exception('No game selected');
-    final config = _gameProvider.currentGame!.aiConfig;
-    if (aiImageGenerationEnabled != null) config.aiImageGenerationEnabled = aiImageGenerationEnabled;
-    if (aiImageProvider != null) config.aiImageProvider = aiImageProvider;
-    if (openaiModel != null) config.openaiModel = openaiModel;
-    if (apiKeys != null) {
-      for (final e in apiKeys.entries) config.setAiApiKey(e.key, e.value);
-    }
-    if (artisticDirections != null) {
-      for (final e in artisticDirections.entries) config.setAiArtisticDirection(e.key, e.value);
-    }
-    notifyListeners();
-    _gameProvider.notifyListeners();
-    await _gameProvider.saveGame();
-  }
+    String? artisticDirection,
+  }) =>
+      _updateImageSettings((c) {
+        if (aiImageGenerationEnabled != null) {
+          c.aiImageGenerationEnabled = aiImageGenerationEnabled;
+        }
+        if (aiImageProvider != null) c.aiImageProvider = aiImageProvider;
+        if (imageModel != null) c.imageModel = imageModel;
+        if (customImageEndpoint != null) {
+          c.customImageEndpoint = customImageEndpoint;
+        }
+        apiKeys?.forEach(c.setAiApiKey);
+        if (artisticDirection != null) c.artisticDirection = artisticDirection;
+      });
 
   bool isAiImageGenerationAvailable() {
     if (_gameProvider.currentGame == null) return false;

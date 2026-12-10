@@ -41,12 +41,19 @@ class AppImageWidget extends StatelessWidget {
     this.errorWidget,
   });
 
+  static int? _cacheSize(double? logical, double dpr) {
+    if (logical == null || !logical.isFinite || logical <= 0) return null;
+    return (logical * dpr).round();
+  }
+
   @override
   Widget build(BuildContext context) {
     // Compute cache dimensions for memory-efficient image decoding
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final int? cw = width != null ? (width! * dpr).toInt() : null;
-    final int? ch = height != null ? (height! * dpr).toInt() : null;
+    // Only a finite size can set the decode size; callers often pass
+    // double.infinity to fill the available width.
+    final int? cw = _cacheSize(width, dpr);
+    final int? ch = _cacheSize(height, dpr);
 
     // Default placeholder and error widgets
     final defaultPlaceholder = Container(

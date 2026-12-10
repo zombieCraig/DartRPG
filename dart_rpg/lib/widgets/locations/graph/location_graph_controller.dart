@@ -534,6 +534,8 @@ class LocationGraphController {
       locationsToArrange = List.from(locations);
     }
     
+    final moved = <String, Offset>{};
+
     // Group locations by segment
     final Map<LocationSegment, List<Location>> locationsBySegment = {};
     for (final location in locationsToArrange) {
@@ -597,14 +599,24 @@ class LocationGraphController {
         nodePositions[node] = position;
         nodePositionsByLocationId[location.id] = position;
         
-        // Update the location's position in the model
-        if (onLocationMoved != null) {
-          onLocationMoved!(location.id, boundedX, boundedY);
+        // Remember positions that changed, to save them below.
+        if (location.x != boundedX || location.y != boundedY) {
+          moved[location.id] = position;
         }
       }
       
       segmentStartAngle += segmentAngle;
     });
+
+    // This runs while the graph widget is being built (initState), when
+    // saving (which notifies the GameProvider) is not allowed; report the
+    // new positions after the frame instead.
+    final callback = onLocationMoved;
+    if (callback != null && moved.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        moved.forEach((id, position) => callback(id, position.dx, position.dy));
+      });
+    }
   }
   
   /// Flag to track if a drag operation is in progress

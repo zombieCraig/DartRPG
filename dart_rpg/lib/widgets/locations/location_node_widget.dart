@@ -80,16 +80,14 @@ class LocationNodeWidget extends StatelessWidget {
           ),
         );
 
+    // No Tooltip: the name is drawn under the node, and on touch screens a
+    // tooltip's long-press would clash with long-press to connect.
     final pulse = this.pulse;
-    return Tooltip(
-      message: '${location.name}\nTap to select\nDouble-tap to edit',
-      waitDuration: const Duration(milliseconds: 500),
-      child: isRig && pulse != null
-          ? AnimatedBuilder(
-              animation: pulse,
-              builder: (context, _) => node(pulse.value),
-            )
-          : node(0.5),
-    );
+    return isRig && pulse != null
+        ? AnimatedBuilder(
+            animation: pulse,
+            builder: (context, _) => node(pulse.value),
+          )
+        : node(0.5);
   }
 }

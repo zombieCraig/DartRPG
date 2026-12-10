@@ -35,3 +35,14 @@ LocationGraphWidget            toolbar, InteractiveViewer, layers
 - **Tidy layout.** `tidyLayout()` works out a Fruchterman–Reingold layout in
   one go (deterministic, scaled to fit the canvas). The controller glides the
   nodes there, saves once, and the widget offers Undo.
+- **Selection vs. camera.** Tapping a node selects it (the screen shows
+  `LocationDetailsPanel`); it never moves the view. The screen moves the view
+  explicitly through `LocationGraphWidgetState.centerOn` / `fitTo`, via a
+  GlobalKey. A second tap within 350 ms edits; this is detected by hand so
+  single taps aren't delayed waiting for a possible double tap.
+- **Connecting.** Long-press a node (or Connect in the panel), then tap a
+  target. The screen fades invalid targets through `dimmedLocationIds`
+  (non-adjacent segments, existing connections) and offers Undo.
+- **Names.** Drawn under each node; hidden below 45 % zoom, rebuilt only when
+  crossing that threshold.
+

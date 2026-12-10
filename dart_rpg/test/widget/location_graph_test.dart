@@ -42,9 +42,14 @@ TransformationController _view(WidgetTester tester) =>
     tester.widget<InteractiveViewer>(find.byType(InteractiveViewer))
         .transformationController!;
 
+/// The Positioned holding the node (not the name under it) labelled [label].
 Positioned _nodeBox(WidgetTester tester, String label) =>
     tester.widget<Positioned>(find
-        .ancestor(of: find.text(label), matching: find.byType(Positioned))
+        .ancestor(
+          of: find.ancestor(
+              of: find.text(label), matching: find.byType(LocationNodeWidget)),
+          matching: find.byType(Positioned),
+        )
         .first);
 
 LocationEdgePainter _edgePainter(WidgetTester tester) => tester

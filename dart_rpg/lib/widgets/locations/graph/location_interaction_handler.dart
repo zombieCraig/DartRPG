@@ -45,14 +45,29 @@ class LocationInteractionHandler {
     controller.saveCurrentPositions();
   }
 
-  /// Handles node tap
-  void handleNodeTap(String locationId) {
-    controller.onLocationTap?.call(locationId);
-  }
+  /// Two taps on the same node within this time count as a double tap.
+  static const Duration doubleTapWindow = Duration(milliseconds: 350);
 
-  /// Handles node double tap for editing
-  void handleNodeDoubleTap(String locationId) {
-    controller.onLocationEdit?.call(locationId);
+  String? _lastTapId;
+  DateTime? _lastTapTime;
+
+  /// Handles a node tap: selects at once, and a second quick tap on the
+  /// same node edits it. Detected here rather than with onDoubleTap, which
+  /// would hold back every single tap until the double-tap time ran out.
+  void handleNodeTap(String locationId, {DateTime? now}) {
+    final time = now ?? DateTime.now();
+    final last = _lastTapTime;
+    if (_lastTapId == locationId &&
+        last != null &&
+        time.difference(last) <= doubleTapWindow) {
+      _lastTapId = null;
+      _lastTapTime = null;
+      controller.onLocationEdit?.call(locationId);
+      return;
+    }
+    _lastTapId = locationId;
+    _lastTapTime = time;
+    controller.onLocationTap?.call(locationId);
   }
 
   /// Handles the end of a pinch or pan

@@ -9,16 +9,27 @@ import 'location_graph_controller.dart';
 import 'location_graph_style.dart';
 import 'location_interaction_handler.dart';
 
-/// A widget for displaying a graph of locations
+/// A pannable, zoomable map of locations and their connections.
+///
+/// Selecting a location only highlights it; the view moves only when asked
+/// to, through [LocationGraphWidgetState.centerOn] and
+/// [LocationGraphWidgetState.fitTo] (reach them with a GlobalKey).
 class LocationGraphWidget extends StatefulWidget {
   /// The list of locations to display
   final List<Location> locations;
 
-  /// Callback when a location is tapped
+  /// Called when a location is tapped
   final Function(String locationId) onLocationTap;
 
-  /// Callback when a location is double-tapped for editing
+  /// Called when a location is tapped twice in quick succession (after
+  /// [onLocationTap] for the first tap)
   final Function(String locationId) onLocationEdit;
+
+  /// Called when a location is long-pressed
+  final Function(String locationId)? onLocationLongPress;
+
+  /// Called when empty map is tapped
+  final VoidCallback? onBackgroundTap;
 
   /// Callback when a location is moved
   final Function(String locationId, double x, double y) onLocationMoved;
@@ -30,11 +41,18 @@ class LocationGraphWidget extends StatefulWidget {
   /// Callback when the zoom level changes
   final Function(double scale)? onScaleChanged;
 
-  /// The search query to highlight matching locations
+  /// The search query; matching locations get a bright border
   final String? searchQuery;
 
-  /// The ID of the location to focus on
-  final String? focusLocationId;
+  /// The selected location, drawn highlighted
+  final String? selectedLocationId;
+
+  /// Locations drawn faded (search misses, invalid connection targets)
+  final Set<String> dimmedLocationIds;
+
+  /// A location to centre on when the map first opens; otherwise the whole
+  /// graph is fitted to the screen
+  final String? initialFocusLocationId;
 
   /// The game instance
   final Game? game;
@@ -45,10 +63,14 @@ class LocationGraphWidget extends StatefulWidget {
     required this.onLocationTap,
     required this.onLocationEdit,
     required this.onLocationMoved,
+    this.onLocationLongPress,
+    this.onBackgroundTap,
     this.onLocationsMoved,
     this.onScaleChanged,
     this.searchQuery,
-    this.focusLocationId,
+    this.selectedLocationId,
+    this.dimmedLocationIds = const {},
+    this.initialFocusLocationId,
     this.game,
   });
 
@@ -58,6 +80,12 @@ class LocationGraphWidget extends StatefulWidget {
 
 class LocationGraphWidgetState extends State<LocationGraphWidget>
     with TickerProviderStateMixin {
+  /// Below this zoom level the names under nodes are hidden.
+  static const double labelMinScale = 0.45;
+
+  /// Width of the name under a node.
+  static const double labelWidth = 140.0;
+
   late final LocationGraphController _controller;
   late final LocationInteractionHandler _interactionHandler;
 
@@ -68,6 +96,9 @@ class LocationGraphWidgetState extends State<LocationGraphWidget>
   late final AnimationController _gridPulse;
   late final AnimationController _dataFlow;
   late final Animation<double> _gridPulseCurve;
+
+  /// Whether names under nodes are shown (zoomed in far enough).
+  final ValueNotifier<bool> _labelsVisible = ValueNotifier(true);
 
   bool _showHackerGrid = true;
 
@@ -93,6 +124,7 @@ class LocationGraphWidgetState extends State<LocationGraphWidget>
       tickerProvider: this,
     );
     _interactionHandler = LocationInteractionHandler(controller: _controller);
+    _controller.transformationController.addListener(_updateLabelVisibility);
 
     _builtSignature = _graphSignature(widget.locations);
     _controller.buildGraph(widget.locations);
@@ -113,11 +145,11 @@ class LocationGraphWidgetState extends State<LocationGraphWidget>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final size = _viewportSize;
-      if (widget.focusLocationId != null) {
-        _controller.focusOnLocation(widget.focusLocationId!, context, size);
-      } else if (widget.locations.isNotEmpty) {
-        _controller.fitToScreen(context, size, widget.locations);
+      final focusId = widget.initialFocusLocationId;
+      if (focusId != null) {
+        centerOn(focusId);
+      } else {
+        fitTo();
       }
     });
   }
@@ -145,6 +177,10 @@ class LocationGraphWidgetState extends State<LocationGraphWidget>
     run(_rigPulse, hasRig && !_reduceMotion, reverse: true);
     run(_gridPulse, _showHackerGrid && !_reduceMotion, reverse: true);
     run(_dataFlow, _showHackerGrid && !_reduceMotion);
+  }
+
+  void _updateLabelVisibility() {
+    _labelsVisible.value = _controller.scale >= labelMinScale;
   }
 
   /// Describes the locations and their connections, so a change to either
@@ -176,18 +212,12 @@ class LocationGraphWidgetState extends State<LocationGraphWidget>
       _builtSignature = signature;
       _controller.buildGraph(widget.locations);
     }
-
-    if (widget.focusLocationId != null &&
-        widget.focusLocationId != oldWidget.focusLocationId) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        _controller.focusOnLocation(widget.focusLocationId!, context, _viewportSize);
-      });
-    }
   }
 
   @override
   void dispose() {
+    _controller.transformationController.removeListener(_updateLabelVisibility);
+    _labelsVisible.dispose();
     _rigPulse.dispose();
     _gridPulse.dispose();
     _dataFlow.dispose();
@@ -198,59 +228,75 @@ class LocationGraphWidgetState extends State<LocationGraphWidget>
   /// The size of the visible graph area.
   Size get _viewportSize => _graphKey.currentContext?.size ?? Size.zero;
 
+  /// Centres the view on a location, keeping the zoom level.
+  void centerOn(String locationId) {
+    _controller.focusOnLocation(locationId, context, _viewportSize);
+  }
+
+  /// Zooms the view to show [locations], or every location when null.
+  void fitTo([Iterable<Location>? locations]) {
+    final shown = (locations ?? widget.locations).toList();
+    if (shown.isEmpty) return;
+    _controller.fitToScreen(context, _viewportSize, shown);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return Stack(
       children: [
-        _buildToolbar(),
-        Expanded(
+        Positioned.fill(
           key: _graphKey,
           child: _buildGraphView(),
+        ),
+        Positioned(
+          top: 8,
+          right: 8,
+          child: _buildControls(),
         ),
       ],
     );
   }
 
-  Widget _buildToolbar() {
-    final primary = Theme.of(context).colorScheme.primary;
-    return Padding(
-      padding: const EdgeInsets.all(8.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          IconButton(
-            icon: const Icon(Icons.zoom_in),
-            onPressed: () => _interactionHandler.zoomIn(_viewportSize),
-            tooltip: 'Zoom in',
-          ),
-          IconButton(
-            icon: const Icon(Icons.zoom_out),
-            onPressed: () => _interactionHandler.zoomOut(_viewportSize),
-            tooltip: 'Zoom out',
-          ),
-          IconButton(
-            icon: const Icon(Icons.fit_screen),
-            onPressed: () => _interactionHandler.fitToScreen(
-                context, _viewportSize, widget.locations),
-            tooltip: 'Fit to screen',
-          ),
-          IconButton(
-            icon: const Icon(Icons.auto_fix_high),
-            onPressed: widget.locations.length < 2 ? null : _tidy,
-            tooltip: 'Tidy layout',
-          ),
-          IconButton(
-            icon: const Icon(Icons.grid_3x3),
-            color: _showHackerGrid ? primary : null,
-            onPressed: () {
-              setState(() => _showHackerGrid = !_showHackerGrid);
-              _updateAnimations();
-            },
-            tooltip: _showHackerGrid
-                ? 'Hide grid background'
-                : 'Show grid background',
-          ),
-        ],
+  /// Map controls, floating over the top-right corner.
+  Widget _buildControls() {
+    final scheme = Theme.of(context).colorScheme;
+    Widget button(IconData icon, String tooltip, VoidCallback? onPressed,
+            {bool active = false}) =>
+        IconButton(
+          icon: Icon(icon),
+          tooltip: tooltip,
+          color: active ? scheme.primary : null,
+          visualDensity: VisualDensity.compact,
+          onPressed: onPressed,
+        );
+
+    return Material(
+      color: scheme.surface.withAlpha(220),
+      elevation: 2,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            button(Icons.zoom_in, 'Zoom in',
+                () => _interactionHandler.zoomIn(_viewportSize)),
+            button(Icons.zoom_out, 'Zoom out',
+                () => _interactionHandler.zoomOut(_viewportSize)),
+            button(Icons.fit_screen, 'Fit to screen', () => fitTo()),
+            button(Icons.auto_fix_high, 'Tidy layout',
+                widget.locations.length < 2 ? null : _tidy),
+            button(
+              Icons.grid_3x3,
+              _showHackerGrid ? 'Hide grid background' : 'Show grid background',
+              () {
+                setState(() => _showHackerGrid = !_showHackerGrid);
+                _updateAnimations();
+              },
+              active: _showHackerGrid,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -271,46 +317,55 @@ class LocationGraphWidgetState extends State<LocationGraphWidget>
           child: Stack(
             children: [
               // Background on its own layer: its animation repaints only it.
-              RepaintBoundary(
-                child: _showHackerGrid
-                    ? CustomPaint(
-                        size: canvas,
-                        painter: HackerGridPainter(
-                          pulseAnimation: _reduceMotion ? null : _gridPulseCurve,
-                          flowAnimation: _reduceMotion ? null : _dataFlow,
-                          primaryColor: const Color(0xFF00FFFF),
-                          secondaryColor: const Color(0xFF00FF88),
-                          gridSpacing: 40.0,
-                          showDataFlow: true,
+              // Tapping it (empty map) clears the selection.
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onBackgroundTap,
+                child: RepaintBoundary(
+                  child: _showHackerGrid
+                      ? CustomPaint(
+                          size: canvas,
+                          painter: HackerGridPainter(
+                            pulseAnimation:
+                                _reduceMotion ? null : _gridPulseCurve,
+                            flowAnimation: _reduceMotion ? null : _dataFlow,
+                            primaryColor: const Color(0xFF00FFFF),
+                            secondaryColor: const Color(0xFF00FF88),
+                            gridSpacing: 40.0,
+                            showDataFlow: true,
+                          ),
+                        )
+                      : ColoredBox(
+                          color: Colors.black.withAlpha(217),
+                          child: SizedBox.fromSize(size: canvas),
                         ),
-                      )
-                    : ColoredBox(
-                        color: Colors.black.withAlpha(217),
-                        child: SizedBox.fromSize(size: canvas),
-                      ),
+                ),
               ),
 
-              // Edges and nodes rebuild only when the controller reports
-              // moved nodes.
+              // Edges, names and nodes rebuild only when nodes move or the
+              // names are shown or hidden.
               Positioned.fill(
                 child: RepaintBoundary(
                   child: ListenableBuilder(
-                    listenable: _controller,
+                    listenable: Listenable.merge([_controller, _labelsVisible]),
                     builder: (context, _) => Stack(
                       children: [
                         Positioned.fill(
-                          child: CustomPaint(
-                            painter: LocationEdgePainter(
-                              edges: _controller.edges,
-                              nodePositions: _controller.positions,
-                              locationMap: {
-                                for (final l in widget.locations) l.id: l,
-                              },
-                              strokeWidth: _showHackerGrid ? 2.5 : 3.5,
-                              enhancedGlow: !_showHackerGrid,
+                          child: IgnorePointer(
+                            child: CustomPaint(
+                              painter: LocationEdgePainter(
+                                edges: _controller.edges,
+                                nodePositions: _controller.positions,
+                                locationMap: {
+                                  for (final l in widget.locations) l.id: l,
+                                },
+                                strokeWidth: _showHackerGrid ? 2.5 : 3.5,
+                                enhancedGlow: !_showHackerGrid,
+                              ),
                             ),
                           ),
                         ),
+                        if (_labelsVisible.value) ..._buildLabels(),
                         ..._buildNodes(),
                       ],
                     ),
@@ -340,6 +395,56 @@ class LocationGraphWidgetState extends State<LocationGraphWidget>
     );
   }
 
+  /// Location names, centred under their nodes.
+  List<Widget> _buildLabels() {
+    final labels = <Widget>[];
+    for (final location in widget.locations) {
+      final position = _controller.positions[location.id];
+      if (position == null) continue;
+      final dimmed = widget.dimmedLocationIds.contains(location.id);
+      final selected = widget.selectedLocationId == location.id;
+
+      labels.add(Positioned(
+        key: ValueKey('label-${location.id}'),
+        left: position.dx +
+            LocationGraphStyle.canvasHalf +
+            LocationGraphStyle.nodeRadius -
+            labelWidth / 2,
+        top: position.dy +
+            LocationGraphStyle.canvasHalf +
+            LocationGraphStyle.nodeSize +
+            4,
+        width: labelWidth,
+        child: IgnorePointer(
+          child: Opacity(
+            opacity: dimmed ? 0.3 : 1.0,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black.withAlpha(selected ? 220 : 160),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  location.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+    }
+    return labels;
+  }
+
   List<Widget> _buildNodes() {
     final query = widget.searchQuery?.toLowerCase() ?? '';
     final nodes = <Widget>[];
@@ -352,6 +457,16 @@ class LocationGraphWidgetState extends State<LocationGraphWidget>
           (location.name.toLowerCase().contains(query) ||
               (location.description?.toLowerCase().contains(query) ?? false));
       final isRig = _controller.isRigLocation(location.id);
+      final dimmed = widget.dimmedLocationIds.contains(location.id);
+
+      Widget node = LocationNodeWidget(
+        location: location,
+        isHighlighted: isHighlighted,
+        isFocused: widget.selectedLocationId == location.id,
+        isRig: isRig,
+        pulse: _reduceMotion ? null : _rigPulse,
+      );
+      if (dimmed) node = Opacity(opacity: 0.3, child: node);
 
       nodes.add(Positioned(
         key: ValueKey(location.id),
@@ -359,18 +474,18 @@ class LocationGraphWidgetState extends State<LocationGraphWidget>
         top: position.dy + LocationGraphStyle.canvasHalf,
         child: GestureDetector(
           onTap: () => _interactionHandler.handleNodeTap(location.id),
-          onDoubleTap: () => _interactionHandler.handleNodeDoubleTap(location.id),
+          onLongPress: widget.onLocationLongPress == null
+              ? null
+              : () => widget.onLocationLongPress!(location.id),
           onPanStart: (_) => _interactionHandler.handleNodeDragStart(location.id),
           onPanUpdate: (details) =>
               _interactionHandler.handleNodeDragUpdate(location.id, details),
           onPanEnd: (details) =>
               _interactionHandler.handleNodeDragEnd(location.id, details),
-          child: LocationNodeWidget(
-            location: location,
-            isHighlighted: isHighlighted,
-            isFocused: widget.focusLocationId == location.id,
-            isRig: isRig,
-            pulse: _reduceMotion ? null : _rigPulse,
+          child: Semantics(
+            button: true,
+            label: location.name,
+            child: node,
           ),
         ),
       ));
@@ -384,7 +499,7 @@ class LocationGraphWidgetState extends State<LocationGraphWidget>
     final previous =
         await _controller.tidy(widget.locations, animate: !_reduceMotion);
     if (!mounted) return;
-    _controller.fitToScreen(context, _viewportSize, widget.locations);
+    fitTo();
     showAppSnackBar(
       context,
       'Layout tidied',

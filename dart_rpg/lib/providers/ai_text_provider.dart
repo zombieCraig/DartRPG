@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/ai_config.dart';
 import '../services/ai_text/chat_backend.dart';
+import '../services/ai_text/on_device_text.dart';
 import '../services/ai_text/story_prompts.dart';
 import '../utils/logging_service.dart';
 
@@ -14,7 +15,32 @@ class AiTextProvider extends ChangeNotifier {
   /// Model lists by provider and endpoint, fetched once per app run.
   final Map<String, Future<List<TextModelInfo>>> _modelCache = {};
 
-  AiTextProvider({http.Client? client}) : _client = client ?? http.Client();
+  /// The browser's built-in model; replaceable in tests.
+  final Future<OnDeviceStatus> Function() _onDeviceStatus;
+  final Future<String> Function({required String system, required String user})
+      _onDevicePrompt;
+  final Future<void> Function({void Function(double progress)? onProgress})
+      _onDeviceDownload;
+
+  AiTextProvider({
+    http.Client? client,
+    Future<OnDeviceStatus> Function()? onDeviceStatus,
+    Future<String> Function({required String system, required String user})?
+        onDevicePrompt,
+    Future<void> Function({void Function(double progress)? onProgress})?
+        onDeviceDownload,
+  })  : _client = client ?? http.Client(),
+        _onDeviceStatus = onDeviceStatus ?? OnDeviceText.status,
+        _onDevicePrompt = onDevicePrompt ?? OnDeviceText.prompt,
+        _onDeviceDownload = onDeviceDownload ?? OnDeviceText.download;
+
+  /// Whether the browser's built-in model is ready, downloadable, etc.
+  Future<OnDeviceStatus> onDeviceStatus() => _onDeviceStatus();
+
+  /// Downloads the built-in model. Call from a button press.
+  Future<void> downloadOnDeviceModel(
+          {void Function(double progress)? onProgress}) =>
+      _onDeviceDownload(onProgress: onProgress);
 
   /// Builds the backend for [config]'s text provider, or null if none is
   /// chosen.
@@ -65,6 +91,10 @@ class AiTextProvider extends ChangeNotifier {
   /// Sends [prompt] and returns the reply.
   Future<String> generate(AiConfig config, StoryPrompt prompt,
       {required String feature, int maxTokens = 300}) async {
+    if (config.aiTextProvider == AiConfig.onDeviceProvider &&
+        config.aiTextEnabled) {
+      return _generateOnDevice(prompt, feature);
+    }
     final backend = backendFor(config);
     final model = effectiveModel(config);
     if (!config.isAiTextAvailable() || backend == null || model == null) {
@@ -89,6 +119,49 @@ class AiTextProvider extends ChangeNotifier {
       log.warning('AI text ($feature) with $model failed: $e',
           tag: 'AiTextProvider');
       rethrow;
+    }
+  }
+
+  Future<String> _generateOnDevice(StoryPrompt prompt, String feature) async {
+    final status = await _onDeviceStatus();
+    switch (status) {
+      case OnDeviceStatus.available:
+        break;
+      case OnDeviceStatus.downloadable:
+        throw const AiTextException('Download the on-device model in Game '
+            'Settings → AI Text first.');
+      case OnDeviceStatus.downloading:
+        throw const AiTextException(
+            'The on-device model is still downloading. Try again shortly.');
+      case OnDeviceStatus.unavailable:
+        throw const AiTextException(
+            "This device can't run Chrome's built-in model. Choose "
+            'OpenRouter or a custom server in Game Settings.');
+      case OnDeviceStatus.unsupported:
+        throw const AiTextException(
+            "This browser has no built-in AI model. It needs Chrome 148 or "
+            'newer on a computer.');
+    }
+    final log = LoggingService();
+    final watch = Stopwatch()..start();
+    try {
+      final text =
+          await _onDevicePrompt(system: prompt.system, user: prompt.user);
+      if (text.isEmpty) {
+        throw const AiTextException('The on-device model returned no text.');
+      }
+      log.info(
+        'AI text ($feature) on device in ${watch.elapsedMilliseconds} ms, '
+        '${text.length} chars',
+        tag: 'AiTextProvider',
+      );
+      return text;
+    } on AiTextException {
+      rethrow;
+    } catch (e) {
+      log.warning('AI text ($feature) on device failed: $e',
+          tag: 'AiTextProvider');
+      throw AiTextException('The on-device model failed: $e');
     }
   }
 }

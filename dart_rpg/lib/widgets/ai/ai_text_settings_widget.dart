@@ -7,6 +7,7 @@ import '../../models/game.dart';
 import '../../providers/ai_config_provider.dart';
 import '../../providers/ai_text_provider.dart';
 import '../../services/ai_text/chat_backend.dart';
+import '../../services/ai_text/on_device_text.dart';
 import 'openrouter_connection.dart';
 
 /// Game settings for AI text: oracle interpretation and the Sentient AI's
@@ -142,6 +143,12 @@ class _AiTextSettingsWidgetState extends State<AiTextSettingsWidget> {
                       label: Text('Custom endpoint'),
                       icon: Icon(Icons.dns_outlined),
                     ),
+                    if (kIsWeb)
+                      ButtonSegment(
+                        value: AiConfig.onDeviceProvider,
+                        label: Text('On this device'),
+                        icon: Icon(Icons.computer),
+                      ),
                   ],
                   emptySelectionAllowed: true,
                   selected: {
@@ -156,6 +163,8 @@ class _AiTextSettingsWidgetState extends State<AiTextSettingsWidget> {
                 ..._openRouterSection(context, config),
               if (config.aiTextProvider == AiConfig.customProvider)
                 ..._customSection(context, config),
+              if (config.aiTextProvider == AiConfig.onDeviceProvider)
+                const _OnDeviceSection(),
               if (config.aiTextProvider != null)
                 SwitchListTile(
                   title: const Text('Share story context'),
@@ -168,9 +177,12 @@ class _AiTextSettingsWidgetState extends State<AiTextSettingsWidget> {
               _notice(
                 context,
                 Icons.lock_outline,
-                'Requests go to the service you choose and are billed to '
-                'your account. Keys stay on this device and are never '
-                'included in exported games.',
+                config.aiTextProvider == AiConfig.onDeviceProvider
+                    ? "The browser's built-in model runs on this computer; "
+                        'nothing is sent anywhere and there is no cost.'
+                    : 'Requests go to the service you choose and are billed '
+                        'to your account. Keys stay on this device and are '
+                        'never included in exported games.',
               ),
             ],
           ],
@@ -378,6 +390,116 @@ class _TextModelPickerDialogState extends State<_TextModelPickerDialog> {
           child: const Text('Cancel'),
         ),
       ],
+    );
+  }
+}
+
+/// Status and download of the browser's built-in model.
+class _OnDeviceSection extends StatefulWidget {
+  const _OnDeviceSection();
+
+  @override
+  State<_OnDeviceSection> createState() => _OnDeviceSectionState();
+}
+
+class _OnDeviceSectionState extends State<_OnDeviceSection> {
+  late Future<OnDeviceStatus> _status;
+  double? _progress;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _status = context.read<AiTextProvider>().onDeviceStatus();
+  }
+
+  Future<void> _download() async {
+    final provider = context.read<AiTextProvider>();
+    setState(() {
+      _progress = 0;
+      _error = null;
+    });
+    try {
+      await provider.downloadOnDeviceModel(
+        onProgress: (p) {
+          if (mounted) setState(() => _progress = p);
+        },
+      );
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Download failed: $e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _progress = null;
+      _status = provider.onDeviceStatus();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: FutureBuilder<OnDeviceStatus>(
+        future: _status,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const LinearProgressIndicator();
+          }
+          final status = snapshot.data ?? OnDeviceStatus.unsupported;
+          final progress = _progress;
+          final children = <Widget>[
+            Text(switch (status) {
+              OnDeviceStatus.available =>
+                "Ready. Chrome's built-in model runs in this browser.",
+              OnDeviceStatus.downloadable =>
+                "Chrome's built-in model needs a one-time download of "
+                    'several GB. It then works offline at no cost.',
+              OnDeviceStatus.downloading =>
+                "Chrome is downloading its built-in model.",
+              OnDeviceStatus.unavailable =>
+                "This computer can't run Chrome's built-in model (it needs "
+                    'about 22 GB of free disk space and a capable GPU, or '
+                    '16 GB of memory). Choose OpenRouter or a custom server '
+                    'instead.',
+              OnDeviceStatus.unsupported =>
+                'This browser has no built-in AI model. It needs Chrome 148 '
+                    'or newer on Windows, macOS, Linux or a Chromebook Plus.',
+            }),
+          ];
+          if (progress != null) {
+            children.addAll([
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: progress == 0 ? null : progress),
+              Text('${(progress * 100).round()}%',
+                  style: theme.textTheme.bodySmall),
+            ]);
+          } else if (status == OnDeviceStatus.downloadable ||
+              status == OnDeviceStatus.downloading) {
+            children.addAll([
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.download),
+                  label: Text(status == OnDeviceStatus.downloading
+                      ? 'Show download progress'
+                      : 'Download model'),
+                  onPressed: _download,
+                ),
+              ),
+            ]);
+          }
+          if (_error != null) {
+            children.add(Text(_error!,
+                style: TextStyle(color: theme.colorScheme.error)));
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: children,
+          );
+        },
+      ),
     );
   }
 }

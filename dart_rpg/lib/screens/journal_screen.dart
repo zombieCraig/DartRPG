@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../widgets/ai/session_recap_dialog.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import '../providers/game_provider.dart';
 import '../models/character.dart';
@@ -218,6 +219,14 @@ class _JournalScreenState extends State<JournalScreen> {
                                       builder: (_) => const EndSessionDialog(),
                                     );
                                   },
+                                ),
+                              if (currentGame.aiConfig.isAiTextAvailable() &&
+                                  currentSession.entries.isNotEmpty)
+                                IconButton(
+                                  icon: const Icon(Icons.auto_awesome),
+                                  tooltip: 'Recap Session with AI',
+                                  onPressed: () => SessionRecapDialog.show(
+                                      context, currentSession),
                                 ),
                               IconButton(
                                 icon: const Icon(Icons.ios_share),

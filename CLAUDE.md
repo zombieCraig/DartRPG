@@ -52,7 +52,7 @@ The app uses `provider` with `ChangeNotifier`. The main providers are registered
 - **SettingsProvider** (`providers/settings_provider.dart`) — Theme and app settings.
 - **ImageManagerProvider** (`providers/image_manager_provider.dart`) — Manages game images.
 - **AiImageProvider** (`providers/ai_image_provider.dart`) — AI image generation.
-- **AiTextProvider** (`providers/ai_text_provider.dart`) — Optional AI text (oracle interpretation, Sentient AI voice) via OpenRouter or any OpenAI-compatible chat server. Prompts live in `services/ai_text/story_prompts.dart`.
+- **AiTextProvider** (`providers/ai_text_provider.dart`) — Optional AI text (oracle interpretation, Sentient AI voice, session recap) via OpenRouter, any OpenAI-compatible chat server, or Chrome's built-in model on web (`services/ai_text/on_device_text*.dart`). Prompts live in `services/ai_text/story_prompts.dart`.
 
 ### Data Flow
 

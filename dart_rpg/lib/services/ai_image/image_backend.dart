@@ -91,7 +91,10 @@ Future<GeneratedImage> readFirstImage(
 }
 
 /// Turns an error response into a short message for the player.
-ImageGenerationException errorFromResponse(http.Response response) {
+ImageGenerationException errorFromResponse(
+  http.Response response, {
+  String service = 'image service',
+}) {
   String? detail;
   try {
     final decoded = jsonDecode(response.body);
@@ -110,7 +113,7 @@ ImageGenerationException errorFromResponse(http.Response response) {
     403 => 'The request was refused',
     404 => 'Model or endpoint not found',
     429 => 'Too many requests; try again shortly',
-    _ => 'The image service answered HTTP $status',
+    _ => 'The $service answered HTTP $status',
   };
   return ImageGenerationException(
     detail == null || detail.isEmpty ? '$prefix.' : '$prefix: $detail',

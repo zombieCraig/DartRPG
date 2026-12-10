@@ -10,7 +10,6 @@ class AiConfig {
   String? sentientAiPersona;
   String? sentientAiImagePath;
 
-  // AI Image Generation settings
   // AI image generation settings
   bool aiImageGenerationEnabled;
 
@@ -28,6 +27,25 @@ class AiConfig {
   /// supports, so settings can explain why images stopped working.
   String? retiredImageProvider;
 
+  // AI text settings (oracle interpretation, Sentient AI voice)
+  bool aiTextEnabled;
+
+  /// [openRouterProvider], [customProvider], or null.
+  String? aiTextProvider;
+
+  /// Model id for the text provider. For OpenRouter, null means the app's
+  /// preferred default.
+  String? textModel;
+
+  /// Base URL of an OpenAI-compatible chat server, for [customProvider].
+  /// Separate from the image endpoint so text can run on a local server
+  /// while images come from elsewhere.
+  String? customTextEndpoint;
+
+  /// Whether text requests may include the character, location and the
+  /// journal text being written.
+  bool aiTextShareJournal;
+
   Map<String, String> aiApiKeys;
 
   /// Style text appended to image prompts. Older saves kept one per
@@ -36,6 +54,10 @@ class AiConfig {
 
   static const String openRouterProvider = 'openrouter';
   static const String customProvider = 'custom';
+
+  /// Key slot for the custom text endpoint (the image endpoint uses
+  /// [customProvider]).
+  static const String customTextKey = 'custom_text';
   static const String _directionKey = 'all';
   static const String defaultArtisticDirection =
       'cyberpunk scene, digital art, detailed illustration';
@@ -58,6 +80,11 @@ class AiConfig {
     this.imageModel,
     this.customImageEndpoint,
     this.retiredImageProvider,
+    this.aiTextEnabled = false,
+    this.aiTextProvider,
+    this.textModel,
+    this.customTextEndpoint,
+    this.aiTextShareJournal = true,
     Map<String, String>? aiApiKeys,
     Map<String, String>? aiArtisticDirections,
   })  : aiApiKeys = aiApiKeys != null ? Map.from(aiApiKeys) : {},
@@ -109,6 +136,41 @@ class AiConfig {
     }
   }
 
+  /// The key used for the current text provider. OpenRouter shares the key
+  /// used for images; a custom endpoint at OpenAI falls back to a key saved
+  /// for the old OpenAI option.
+  String? get textApiKey {
+    switch (aiTextProvider) {
+      case openRouterProvider:
+        return aiApiKeys[openRouterProvider];
+      case customProvider:
+        final key = aiApiKeys[customTextKey];
+        if (key != null && key.isNotEmpty) return key;
+        final endpoint = customTextEndpoint?.trim() ?? '';
+        if (Uri.tryParse(endpoint)?.host == 'api.openai.com') {
+          return aiApiKeys['openai'];
+        }
+        return null;
+      default:
+        return null;
+    }
+  }
+
+  /// Whether text features can run: OpenRouter needs a key; a custom
+  /// endpoint needs a URL and a model (local servers may need no key).
+  bool isAiTextAvailable() {
+    if (!aiTextEnabled) return false;
+    switch (aiTextProvider) {
+      case openRouterProvider:
+        return (textApiKey ?? '').isNotEmpty;
+      case customProvider:
+        return (customTextEndpoint ?? '').trim().isNotEmpty &&
+            (textModel ?? '').trim().isNotEmpty;
+      default:
+        return false;
+    }
+  }
+
   /// The player's style text, or null if they haven't set one.
   String? get savedArtisticDirection {
     final direction = aiArtisticDirections[_directionKey] ??
@@ -139,6 +201,11 @@ class AiConfig {
       'imageModel': imageModel,
       'customImageEndpoint': customImageEndpoint,
       'retiredImageProvider': retiredImageProvider,
+      'aiTextEnabled': aiTextEnabled,
+      'aiTextProvider': aiTextProvider,
+      'textModel': textModel,
+      'customTextEndpoint': customTextEndpoint,
+      'aiTextShareJournal': aiTextShareJournal,
       // aiApiKeys are intentionally not serialized: they live in ApiKeyStore
       // so exported or shared saves never contain credentials.
       'aiArtisticDirections': Map<String, dynamic>.from(aiArtisticDirections),
@@ -174,10 +241,20 @@ class AiConfig {
       imageModel: model,
       customImageEndpoint: endpoint,
       retiredImageProvider: retired,
+      aiTextEnabled: json['aiTextEnabled'] == true,
+      aiTextProvider: _knownProvider(json['aiTextProvider']),
+      textModel: json['textModel'] as String?,
+      customTextEndpoint: json['customTextEndpoint'] as String?,
+      aiTextShareJournal: json['aiTextShareJournal'] != false,
       aiArtisticDirections:
           _parseStringMap(json['aiArtisticDirections'], 'artistic directions'),
     );
   }
+
+  static String? _knownProvider(dynamic value) =>
+      value == openRouterProvider || value == customProvider
+          ? value as String
+          : null;
 
   static Map<String, String> _parseStringMap(dynamic value, String label) {
     if (value == null) return {};

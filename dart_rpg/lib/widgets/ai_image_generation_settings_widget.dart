@@ -10,7 +10,7 @@ import '../providers/ai_image_provider.dart';
 import '../services/ai_image/image_backend.dart';
 import '../services/ai_image/openai_compatible_image_backend.dart';
 import '../services/api_key_store.dart';
-import '../services/openrouter_auth.dart';
+import 'ai/openrouter_connection.dart';
 import 'common/app_snackbar.dart';
 
 /// AI image generation settings, used on the game settings screen and the
@@ -48,7 +48,6 @@ class AiImageGenerationSettingsWidget extends StatefulWidget {
 
 class _AiImageGenerationSettingsWidgetState
     extends State<AiImageGenerationSettingsWidget> {
-  final _openRouterKeyController = TextEditingController();
   final _customKeyController = TextEditingController();
   final _endpointController = TextEditingController();
   final _modelController = TextEditingController();
@@ -57,7 +56,6 @@ class _AiImageGenerationSettingsWidgetState
   /// New-game mode only: the settings being prepared.
   AiConfig? _draft;
   bool _showKey = false;
-  bool _signingIn = false;
   Future<List<ImageModelInfo>>? _modelsFuture;
   String? _modelsFor;
 
@@ -80,8 +78,6 @@ class _AiImageGenerationSettingsWidgetState
 
   void _syncControllers() {
     final c = _config;
-    _setIfChanged(_openRouterKeyController,
-        c.getAiApiKey(AiConfig.openRouterProvider) ?? '');
     _setIfChanged(
         _customKeyController, c.getAiApiKey(AiConfig.customProvider) ?? '');
     _setIfChanged(_endpointController, c.customImageEndpoint ?? '');
@@ -105,7 +101,6 @@ class _AiImageGenerationSettingsWidgetState
 
   @override
   void dispose() {
-    _openRouterKeyController.dispose();
     _customKeyController.dispose();
     _endpointController.dispose();
     _modelController.dispose();
@@ -172,36 +167,6 @@ class _AiImageGenerationSettingsWidgetState
         (d) => d.artisticDirection = value,
         (p) => p.updateArtisticDirection(value),
       );
-
-  Future<void> _signIn() async {
-    setState(() => _signingIn = true);
-    try {
-      final key = await OpenRouterAuth.signIn();
-      if (!mounted) return;
-      if (key == null) {
-        showAppSnackBar(context, 'OpenRouter sign-in was not completed.',
-            type: SnackType.warning);
-        return;
-      }
-      await _setKey(AiConfig.openRouterProvider, key);
-      _syncControllers();
-      if (!mounted) return;
-      showAppSnackBar(context, 'Connected to OpenRouter.',
-          type: SnackType.success);
-    } catch (e) {
-      if (!mounted) return;
-      showAppSnackBar(context, 'Could not connect to OpenRouter: $e',
-          type: SnackType.error);
-    } finally {
-      if (mounted) setState(() => _signingIn = false);
-    }
-  }
-
-  Future<void> _savePastedOpenRouterKey() async {
-    final key = _openRouterKeyController.text.trim();
-    if (key.isEmpty) return;
-    await _setKey(AiConfig.openRouterProvider, key);
-  }
 
   Future<void> _openLink(String url) async {
     if (!await launchUrl(Uri.parse(url)) && mounted) {
@@ -329,98 +294,18 @@ class _AiImageGenerationSettingsWidgetState
   }
 
   List<Widget> _openRouterSection(BuildContext context, AiConfig config) {
-    final key = config.getAiApiKey(AiConfig.openRouterProvider) ?? '';
-    final connected = key.isNotEmpty;
-    // On web, signing in leaves the page; from the new-game form that
-    // would lose what the player has typed.
-    final canSignIn =
-        OpenRouterAuth.isSupported && !(kIsWeb && widget.isNewGame);
-
     return [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        child: connected
-            ? Row(
-                children: [
-                  Icon(Icons.check_circle,
-                      color: Theme.of(context).colorScheme.primary),
-                  const SizedBox(width: 8),
-                  const Expanded(child: Text('Connected to OpenRouter')),
-                  TextButton(
-                    onPressed: () => _openLink(OpenRouterAuth.keysPageUrl),
-                    child: const Text('Manage'),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      await _setKey(AiConfig.openRouterProvider, '');
-                      _syncControllers();
-                    },
-                    child: const Text('Disconnect'),
-                  ),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (canSignIn)
-                    FilledButton.icon(
-                      icon: _signingIn
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.login),
-                      label: const Text('Sign in with OpenRouter'),
-                      onPressed: _signingIn ? null : _signIn,
-                    )
-                  else if (kIsWeb && widget.isNewGame)
-                    const Text(
-                        'You can sign in with OpenRouter from Game Settings '
-                        'after creating the game, or paste a key below.'),
-                  const SizedBox(height: 8),
-                  Text(
-                    canSignIn ? 'Or paste an API key:' : 'Paste an OpenRouter API key:',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
+      OpenRouterConnection(
+        currentKey: config.getAiApiKey(AiConfig.openRouterProvider),
+        onKeyChanged: (key) => _setKey(AiConfig.openRouterProvider, key),
+        // On web, signing in leaves the page; from the new-game form that
+        // would lose what the player has typed.
+        allowSignIn: !(kIsWeb && widget.isNewGame),
+        signInUnavailableNote: kIsWeb && widget.isNewGame
+            ? 'You can sign in with OpenRouter from Game Settings after '
+                'creating the game, or paste a key below.'
+            : null,
       ),
-      if (!connected)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: TextField(
-            controller: _openRouterKeyController,
-            decoration: InputDecoration(
-              labelText: 'OpenRouter API key',
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                tooltip: _showKey ? 'Hide key' : 'Show key',
-                icon: Icon(_showKey ? Icons.visibility_off : Icons.visibility),
-                onPressed: () => setState(() => _showKey = !_showKey),
-              ),
-            ),
-            obscureText: !_showKey,
-            onSubmitted: (_) => _savePastedOpenRouterKey(),
-          ),
-        ),
-      if (!connected)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              TextButton(
-                onPressed: () => _openLink(OpenRouterAuth.keysPageUrl),
-                child: const Text('Create a key'),
-              ),
-              const Spacer(),
-              OutlinedButton(
-                onPressed: _savePastedOpenRouterKey,
-                child: const Text('Save key'),
-              ),
-            ],
-          ),
-        ),
       _modelPicker(context, config),
     ];
   }

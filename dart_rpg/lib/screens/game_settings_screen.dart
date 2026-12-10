@@ -5,6 +5,7 @@ import '../providers/game_provider.dart';
 import '../providers/datasworn_provider.dart';
 import '../widgets/sentient_ai_settings_widget.dart';
 import '../widgets/ai_image_generation_settings_widget.dart';
+import '../widgets/ai/ai_text_settings_widget.dart';
 import '../widgets/truths_widget.dart';
 
 class GameSettingsScreen extends StatefulWidget {
@@ -68,6 +69,13 @@ class _GameSettingsScreenState extends State<GameSettingsScreen> {
                 showDividers: true,
                 showHelpText: true,
               ),
+
+              // AI text (oracle interpretation, Sentient AI voice)
+              AiTextSettingsWidget(
+                game: game,
+                aiConfigProvider: context.read<AiConfigProvider>(),
+              ),
+              const Divider(),
               
               // Other game settings can be added here
             ],

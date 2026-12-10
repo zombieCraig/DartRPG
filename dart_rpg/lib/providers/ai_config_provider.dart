@@ -69,7 +69,7 @@ class AiConfigProvider extends ChangeNotifier {
   // AI Image Generation methods
   // ---------------------------------------------------------------------------
 
-  Future<void> _updateImageSettings(void Function(AiConfig config) change) async {
+  Future<void> _updateAiSettings(void Function(AiConfig config) change) async {
     if (_gameProvider.currentGame == null) throw Exception('No game selected');
     change(_gameProvider.currentGame!.aiConfig);
     notifyListeners();
@@ -78,30 +78,49 @@ class AiConfigProvider extends ChangeNotifier {
   }
 
   Future<void> updateAiImageGenerationEnabled(bool enabled) =>
-      _updateImageSettings((c) => c.aiImageGenerationEnabled = enabled);
+      _updateAiSettings((c) => c.aiImageGenerationEnabled = enabled);
 
   /// Switching provider forgets the model, which belongs to the old one.
   Future<void> updateAiImageProvider(String? provider) =>
-      _updateImageSettings((c) {
+      _updateAiSettings((c) {
         if (c.aiImageProvider != provider) c.imageModel = null;
         c.aiImageProvider = provider;
         c.retiredImageProvider = null;
       });
 
-  Future<void> updateImageModel(String? model) => _updateImageSettings(
+  Future<void> updateImageModel(String? model) => _updateAiSettings(
       (c) => c.imageModel = (model == null || model.trim().isEmpty) ? null : model.trim());
 
-  Future<void> updateCustomImageEndpoint(String? url) => _updateImageSettings(
+  Future<void> updateCustomImageEndpoint(String? url) => _updateAiSettings(
       (c) => c.customImageEndpoint = (url == null || url.trim().isEmpty) ? null : url.trim());
 
   Future<void> updateArtisticDirection(String direction) =>
-      _updateImageSettings((c) => c.artisticDirection = direction);
+      _updateAiSettings((c) => c.artisticDirection = direction);
 
   Future<void> updateAiApiKey(String provider, String apiKey) =>
-      _updateImageSettings((c) => c.setAiApiKey(provider, apiKey));
+      _updateAiSettings((c) => c.setAiApiKey(provider, apiKey));
 
   Future<void> removeAiApiKey(String provider) =>
-      _updateImageSettings((c) => c.removeAiApiKey(provider));
+      _updateAiSettings((c) => c.removeAiApiKey(provider));
+
+  Future<void> updateAiTextEnabled(bool enabled) =>
+      _updateAiSettings((c) => c.aiTextEnabled = enabled);
+
+  /// Switching provider forgets the model, which belongs to the old one.
+  Future<void> updateAiTextProvider(String? provider) =>
+      _updateAiSettings((c) {
+        if (c.aiTextProvider != provider) c.textModel = null;
+        c.aiTextProvider = provider;
+      });
+
+  Future<void> updateTextModel(String? model) => _updateAiSettings(
+      (c) => c.textModel = (model == null || model.trim().isEmpty) ? null : model.trim());
+
+  Future<void> updateCustomTextEndpoint(String? url) => _updateAiSettings(
+      (c) => c.customTextEndpoint = (url == null || url.trim().isEmpty) ? null : url.trim());
+
+  Future<void> updateAiTextShareJournal(bool share) =>
+      _updateAiSettings((c) => c.aiTextShareJournal = share);
 
   /// Applies image settings chosen on the new-game screen in one save.
   Future<void> updateAiConfig({
@@ -112,7 +131,7 @@ class AiConfigProvider extends ChangeNotifier {
     Map<String, String>? apiKeys,
     String? artisticDirection,
   }) =>
-      _updateImageSettings((c) {
+      _updateAiSettings((c) {
         if (aiImageGenerationEnabled != null) {
           c.aiImageGenerationEnabled = aiImageGenerationEnabled;
         }

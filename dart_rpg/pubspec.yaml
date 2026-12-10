@@ -58,7 +58,6 @@ dependencies:
   # File handling
   file_picker: ^13.6.1
   image_picker: ^1.0.7
-  graphview: ^1.2.0
   material_ui: ^1.13.0
   idb_shim: ^2.11.4
   web: ^1.1.2

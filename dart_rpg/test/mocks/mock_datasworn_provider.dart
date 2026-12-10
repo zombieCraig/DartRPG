@@ -4,6 +4,7 @@ import 'package:dart_rpg/models/move.dart';
 import 'package:dart_rpg/models/oracle.dart';
 import 'package:dart_rpg/models/character.dart';
 import 'package:dart_rpg/models/truth.dart';
+import 'package:dart_rpg/models/node_type_info.dart';
 
 /// Shared mock DataswornProvider for widget tests.
 ///
@@ -56,6 +57,9 @@ class MockDataswornProvider extends ChangeNotifier implements DataswornProvider 
     _assets.addAll(assets);
     notifyListeners();
   }
+
+  @override
+  List<NodeTypeInfo> getAllNodeTypes() => [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

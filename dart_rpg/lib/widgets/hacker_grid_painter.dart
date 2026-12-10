@@ -2,22 +2,28 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 /// A custom painter that renders a hacker-themed grid background with pulsating effects.
+///
+/// Repaints itself when [pulseAnimation] or [flowAnimation] ticks, without
+/// rebuilding any widget. With no animations it paints a still grid.
 class HackerGridPainter extends CustomPainter {
-  final Animation<double> pulseAnimation;
-  final Animation<double> flowAnimation;
+  final Animation<double>? pulseAnimation;
+  final Animation<double>? flowAnimation;
   final Color primaryColor;
   final Color secondaryColor;
   final double gridSpacing;
   final bool showDataFlow;
 
   HackerGridPainter({
-    required this.pulseAnimation,
-    required this.flowAnimation,
+    this.pulseAnimation,
+    this.flowAnimation,
     this.primaryColor = const Color(0xFF00FFFF), // Cyan
     this.secondaryColor = const Color(0xFF0088FF), // Blue
     this.gridSpacing = 40.0,
     this.showDataFlow = true,
-  }) : super(repaint: pulseAnimation);
+  }) : super(repaint: Listenable.merge([pulseAnimation, flowAnimation]));
+
+  double get _pulse => pulseAnimation?.value ?? 0.5;
+  double get _flow => flowAnimation?.value ?? 0.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -37,7 +43,7 @@ class HackerGridPainter extends CustomPainter {
     final gridPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.5
-      ..color = primaryColor.withAlpha(((0.3 + 0.2 * pulseAnimation.value) * 255).toInt()); // Dynamic alpha based on animation
+      ..color = primaryColor.withAlpha(((0.3 + 0.2 * _pulse) * 255).toInt()); // Dynamic alpha based on animation
 
     // Draw horizontal grid lines
     for (int i = 0; i < horizontalLines; i++) {
@@ -63,7 +69,7 @@ class HackerGridPainter extends CustomPainter {
     final accentPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0
-      ..color = primaryColor.withAlpha(((0.5 + 0.3 * pulseAnimation.value) * 255).toInt()); // Dynamic alpha based on animation
+      ..color = primaryColor.withAlpha(((0.5 + 0.3 * _pulse) * 255).toInt()); // Dynamic alpha based on animation
 
     // Horizontal accent lines (every 4 lines)
     for (int i = 0; i < horizontalLines; i += 4) {
@@ -101,7 +107,7 @@ class HackerGridPainter extends CustomPainter {
     // Data flow paint
     final flowPaint = Paint()
       ..style = PaintingStyle.fill
-      ..color = secondaryColor.withAlpha(((0.6 * pulseAnimation.value) * 255).toInt()); // Dynamic alpha based on animation
+      ..color = secondaryColor.withAlpha(((0.6 * _pulse) * 255).toInt()); // Dynamic alpha based on animation
     
     // Use flowAnimation to determine position of data packets
     final random = math.Random(42); // Fixed seed for deterministic randomness
@@ -113,7 +119,7 @@ class HackerGridPainter extends CustomPainter {
       // Calculate position based on animation value
       if (isHorizontal) {
         final y = (random.nextInt(height ~/ gridSpacing) * gridSpacing).toDouble();
-        final startX = -20.0 + (width + 40) * ((flowAnimation.value + i / packetCount) % 1.0);
+        final startX = -20.0 + (width + 40) * ((_flow + i / packetCount) % 1.0);
         
         // Draw data packet
         final rect = RRect.fromRectAndRadius(
@@ -123,7 +129,7 @@ class HackerGridPainter extends CustomPainter {
         canvas.drawRRect(rect, flowPaint);
       } else {
         final x = (random.nextInt(width ~/ gridSpacing) * gridSpacing).toDouble();
-        final startY = -20.0 + (height + 40) * ((flowAnimation.value + i / packetCount) % 1.0);
+        final startY = -20.0 + (height + 40) * ((_flow + i / packetCount) % 1.0);
         
         // Draw data packet
         final rect = RRect.fromRectAndRadius(

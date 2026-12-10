@@ -1,3 +1,5 @@
+import 'dart:ui' show Offset;
+
 import 'package:flutter/foundation.dart';
 import 'package:dart_rpg/providers/game_provider.dart';
 import 'package:dart_rpg/models/game.dart';
@@ -54,6 +56,9 @@ class MockGameProvider extends ChangeNotifier implements GameProvider {
 
   @override
   Future<void> updateLocationPosition(String locationId, double x, double y) async {}
+
+  @override
+  Future<void> updateLocationPositions(Map<String, Offset> positions) async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

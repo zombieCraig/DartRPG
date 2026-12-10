@@ -60,6 +60,7 @@ dependencies:
   image_picker: ^1.0.7
   graphview: ^1.2.0
   material_ui: ^1.13.0
+  idb_shim: ^2.11.4
 
 dev_dependencies:
   flutter_test:

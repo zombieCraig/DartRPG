@@ -1,4 +1,5 @@
 import 'package:collection/collection.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../utils/logging_service.dart';
 
@@ -30,7 +31,7 @@ class AiConfig {
   // AI text settings (oracle interpretation, Sentient AI voice)
   bool aiTextEnabled;
 
-  /// [openRouterProvider], [customProvider], or null.
+  /// [openRouterProvider], [customProvider], [onDeviceProvider], or null.
   String? aiTextProvider;
 
   /// Model id for the text provider. For OpenRouter, null means the app's
@@ -54,6 +55,9 @@ class AiConfig {
 
   static const String openRouterProvider = 'openrouter';
   static const String customProvider = 'custom';
+
+  /// Text only: the browser's built-in model (Chrome's Prompt API).
+  static const String onDeviceProvider = 'on_device';
 
   /// Key slot for the custom text endpoint (the image endpoint uses
   /// [customProvider]).
@@ -166,6 +170,10 @@ class AiConfig {
       case customProvider:
         return (customTextEndpoint ?? '').trim().isNotEmpty &&
             (textModel ?? '').trim().isNotEmpty;
+      case onDeviceProvider:
+        // Only browsers have a built-in model; whether this one is ready
+        // is checked when a request is made.
+        return kIsWeb;
       default:
         return false;
     }
@@ -252,7 +260,9 @@ class AiConfig {
   }
 
   static String? _knownProvider(dynamic value) =>
-      value == openRouterProvider || value == customProvider
+      value == openRouterProvider ||
+              value == customProvider ||
+              value == onDeviceProvider
           ? value as String
           : null;
 

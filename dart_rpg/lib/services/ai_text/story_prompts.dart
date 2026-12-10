@@ -147,4 +147,43 @@ class StoryPrompts {
           'words it says, without quotation marks or narration.');
     return (system: '$_setting $_style', user: buffer.toString());
   }
+
+  /// Longest session text sent for a recap, in characters. Small enough
+  /// for on-device models; the end of the session is kept.
+  static const int recapLimit = 8000;
+
+  /// Summarises a session's journal entries.
+  static StoryPrompt sessionRecap({
+    required String sessionTitle,
+    required List<String> entries,
+    StoryContext context = StoryContext.empty,
+  }) {
+    var journal = entries
+        .map((e) => plainOracleText(e))
+        .where((e) => e.isNotEmpty)
+        .join('\n\n---\n\n');
+    if (journal.length > recapLimit) {
+      journal = '(earlier entries omitted)\n…'
+          '${journal.substring(journal.length - recapLimit)}';
+    }
+    final buffer = StringBuffer()..writeln('Session: $sessionTitle');
+    if (context.characterName != null) {
+      buffer.writeln('Player character: ${context.characterName}');
+    }
+    buffer
+      ..writeln()
+      ..writeln('Journal entries, oldest first:')
+      ..writeln('"""')
+      ..writeln(journal)
+      ..writeln('"""')
+      ..writeln()
+      ..write('Write a recap of this session in three to six sentences, in '
+          'past tense: the key events, discoveries and threads left open. '
+          'Use only what the journal says; do not invent events.');
+    return (
+      system: '$_setting Write in plain prose with no headings, lists or '
+          'Markdown.',
+      user: buffer.toString(),
+    );
+  }
 }

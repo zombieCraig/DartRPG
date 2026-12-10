@@ -202,19 +202,9 @@ class LocationScreenState extends State<LocationScreen> {
     List<Location> allLocations,
     List<Location> filteredLocations
   ) {
-    // Create a string representation of all connections
-    String connectionsKey = '';
-    for (final location in allLocations) {
-      if (location.connectedLocationIds.isNotEmpty) {
-        // Sort the IDs to ensure consistent ordering
-        final sortedConnections = List<String>.from(location.connectedLocationIds)..sort();
-        connectionsKey += '${location.id}:[${sortedConnections.join(',')}];';
-      }
-    }
-    
-    // Use both location IDs and connections in the key
+    // No key: the widget notices location and connection changes itself,
+    // and keeping its state keeps the user's zoom and pan.
     return LocationGraphWidget(
-      key: ValueKey('${allLocations.map((l) => l.id).join(',')}_$connectionsKey'),
       locations: allLocations,
       onLocationTap: (locationId) {
         // When tapped, we just select the location but don't edit it
@@ -240,12 +230,7 @@ class LocationScreenState extends State<LocationScreen> {
       onLocationMoved: (locationId, x, y) {
         locationService.updateLocationPosition(locationId, x, y);
       },
-      onScaleChanged: (scale) {
-        // Save scale for the current location if needed
-        if (allLocations.isNotEmpty && _focusLocationId != null) {
-          locationService.updateLocationScale(_focusLocationId!, scale);
-        }
-      },
+      onLocationsMoved: locationService.updateLocationPositions,
       searchQuery: _searchQuery,
       focusLocationId: _focusLocationId,
       game: locationService.gameProvider.currentGame,

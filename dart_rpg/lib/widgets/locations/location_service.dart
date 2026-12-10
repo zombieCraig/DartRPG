@@ -1,3 +1,4 @@
+import 'dart:ui' show Offset;
 import '../../models/location.dart';
 import '../../providers/game_provider.dart';
 import '../../utils/logging_service.dart';
@@ -201,6 +202,22 @@ class LocationService {
     }
   }
   
+  /// Update several location positions with a single save
+  Future<bool> updateLocationPositions(Map<String, Offset> positions) async {
+    try {
+      await gameProvider.updateLocationPositions(positions);
+      return true;
+    } catch (e) {
+      LoggingService().error(
+        'Failed to update location positions',
+        tag: 'LocationService',
+        error: e,
+        stackTrace: StackTrace.current,
+      );
+      return false;
+    }
+  }
+
   /// Update location scale
   Future<bool> updateLocationScale(String locationId, double scale) async {
     try {

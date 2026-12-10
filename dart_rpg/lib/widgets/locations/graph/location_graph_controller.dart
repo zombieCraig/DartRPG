@@ -1,815 +1,384 @@
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import 'package:graphview/GraphView.dart';
+import 'package:collection/collection.dart';
 import '../../../models/location.dart';
 import '../../../models/game.dart';
-import 'dart:math' as math;
-import 'force_directed_layout_controller.dart';
+import '../location_edge_painter.dart';
+import 'location_graph_style.dart';
+import 'tidy_layout.dart';
 
-/// A controller for managing the location graph state and logic
-class LocationGraphController {
-  /// The graph instance
-  final Graph graph = Graph()..isTree = false;
-  
-  /// Map of location IDs to graph nodes
-  final Map<String, Node> nodeMap = {};
-  
-  /// Map of nodes to their positions
-  final Map<Node, Offset> nodePositions = {};
-  
-  /// Map of location IDs to their positions
-  final Map<String, Offset> nodePositionsByLocationId = {};
-  
-  /// The algorithm used for layout
-  late Algorithm algorithm;
-  
-  /// Whether auto-arrange is enabled
-  bool autoArrangeEnabled = false;
-  
-  /// The current scale of the graph
-  double scale = 1.0;
-  
-  /// Map to store positions that need to be saved after drag
-  final Map<String, Offset> _pendingSavePositions = {};
-  
+/// Holds the location graph's node positions, edges and view transform.
+///
+/// Notifies listeners whenever node positions change (dragging, tidying),
+/// so only the parts of the graph that draw nodes and edges need to
+/// rebuild. [buildGraph] does not notify: it runs while the widget builds.
+class LocationGraphController extends ChangeNotifier {
+  /// Smallest zoom level, shared with the InteractiveViewer.
+  static const double minScale = 0.1;
+
+  /// Largest zoom level, shared with the InteractiveViewer.
+  static const double maxScale = 3.0;
+
+  /// Node positions by location id: the top-left corner of each node, in
+  /// graph coordinates with (0, 0) at the centre of the canvas.
+  final Map<String, Offset> positions = {};
+
+  /// Connections between locations, one per connected pair.
+  final List<LocationEdge> edges = [];
+
   /// The transformation controller for the interactive viewer
-  final TransformationController transformationController = TransformationController();
-  
+  final TransformationController transformationController =
+      TransformationController();
+
   /// The game instance
   Game? game;
-  
+
   /// Callback when a location is tapped
   final Function(String locationId)? onLocationTap;
-  
-  /// Callback when a location is long-pressed for editing
+
+  /// Callback when a location is double-tapped for editing
   final Function(String locationId)? onLocationEdit;
-  
+
   /// Callback when a location is moved
   final Function(String locationId, double x, double y)? onLocationMoved;
-  
+
+  /// Callback when several locations are moved at once; saves them in one
+  /// go. When null, [onLocationMoved] is called for each one instead.
+  final void Function(Map<String, Offset> positions)? onLocationsMoved;
+
   /// Callback when the scale is changed
   final Function(double scale)? onScaleChanged;
-  
-  /// The force-directed layout controller
-  ForceDirectedLayoutController? _forceDirectedLayoutController;
-  
-  /// The ticker provider for animations
+
   final TickerProvider _tickerProvider;
-  
-  /// Flag to disable saving during animation
-  bool _savingDisabled = false;
-  
-  /// Creates a new LocationGraphController
+
+  /// The running move started by [moveNodesTo], if any.
+  _Arrangement? _arrangement;
+
+  /// Positions changed by dragging, waiting to be saved when the drag ends.
+  final Map<String, Offset> _pendingSavePositions = {};
+
+  bool _disposed = false;
+
+  /// Runs [action] after the current frame, unless this controller has
+  /// been disposed by then (the map can close within a frame).
+  void _afterFrame(VoidCallback action) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_disposed) action();
+    });
+  }
+
   LocationGraphController({
     this.onLocationTap,
     this.onLocationEdit,
     this.onLocationMoved,
+    this.onLocationsMoved,
     this.onScaleChanged,
     this.game,
     required TickerProvider tickerProvider,
-  }) : _tickerProvider = tickerProvider {
-    // Initialize with FruchtermanReingoldAlgorithm
-    algorithm = FruchtermanReingoldAlgorithm(FruchtermanReingoldConfiguration(iterations: 100));
+  }) : _tickerProvider = tickerProvider;
+
+  /// The current zoom level, read from the view so it stays in step with
+  /// pinch zooming. Uses the x axis: getMaxScaleOnAxis would also count z.
+  double get scale {
+    final m = transformationController.value;
+    return math.sqrt(m.entry(0, 0) * m.entry(0, 0) + m.entry(1, 0) * m.entry(1, 0));
   }
-  
-  /// Builds the graph from a list of locations
+
+  /// Whether nodes are gliding to new positions right now.
+  bool get isArranging => _arrangement != null;
+
+  /// Rebuilds positions and edges from [locations]. Saved positions are
+  /// kept; locations without one are laid out on a circle and saved after
+  /// the frame.
   void buildGraph(List<Location> locations) {
-    graph.edges.clear();
-    graph.nodes.clear();
-    nodeMap.clear();
-    nodePositions.clear();
-    nodePositionsByLocationId.clear();
-    
-    // Create nodes for each location
+    // Land any glide first; this runs mid-build, so save after the frame.
+    _finishArrangement(duringBuild: true);
+    positions.clear();
+    edges.clear();
+
     for (final location in locations) {
-      final node = Node.Id(location.id);
-      nodeMap[location.id] = node;
-      graph.addNode(node);
-      
-      // Always try to use saved positions first, regardless of auto-arrange setting
       if (location.x != null && location.y != null) {
-        final position = Offset(location.x!, location.y!);
-        nodePositions[node] = position;
-        nodePositionsByLocationId[location.id] = position;
-      } else {
-        // Generate a random position if no saved position is available
-        final position = _generateRandomPosition();
-        nodePositions[node] = position;
-        nodePositionsByLocationId[location.id] = position;
+        positions[location.id] = Offset(location.x!, location.y!);
       }
     }
-    
-    // Create edges for connections
+    _placeUnplacedOnCircle(locations);
+
+    final seen = <LocationEdge>{};
     for (final location in locations) {
-      final sourceNode = nodeMap[location.id];
-      if (sourceNode == null) continue;
-      
       for (final targetId in location.connectedLocationIds) {
-        final targetNode = nodeMap[targetId];
-        if (targetNode == null) continue;
-        
-        // Only add edge if it doesn't already exist
-        bool edgeExists = false;
-        for (final edge in graph.edges) {
-          if ((edge.source == sourceNode && edge.destination == targetNode) ||
-              (edge.source == targetNode && edge.destination == sourceNode)) {
-            edgeExists = true;
-            break;
-          }
-        }
-        
-        if (!edgeExists) {
-          // Get the segments of the source and target locations
-          final sourceSegment = location.segment;
-          final targetLocation = locations.firstWhere(
-            (loc) => loc.id == targetId,
-            orElse: () => location,
-          );
-          final targetSegment = targetLocation.segment;
-          
-          // Create a custom Paint object based on the segments
-          final edgePaint = Paint()
-            ..color = _getEdgeColor(sourceSegment, targetSegment)
-            ..strokeWidth = 2.5
-            ..style = PaintingStyle.stroke
-            ..strokeCap = StrokeCap.round;
-          
-          // Add the edge with the custom Paint
-          graph.addEdge(sourceNode, targetNode, paint: edgePaint);
-        }
+        if (!positions.containsKey(targetId)) continue;
+        final edge = LocationEdge(location.id, targetId);
+        if (seen.add(edge)) edges.add(edge);
       }
     }
-    
-    // Update algorithm iterations based on auto-arrange setting
-    algorithm = FruchtermanReingoldAlgorithm(
-      FruchtermanReingoldConfiguration(iterations: autoArrangeEnabled ? 1000 : 100)
-    );
-    
-    // Initialize force-directed layout controller if auto-arrange is enabled
-    if (autoArrangeEnabled) {
-      _initializeForceDirectedLayout(locations);
-    } else {
-      // If auto-arrange is disabled, position nodes in a more structured way
-      _arrangeNodesInCircle(locations);
-    }
   }
-  
-  /// Initializes the force-directed layout controller
-  void _initializeForceDirectedLayout(List<Location> locations) {
-    // Create the controller if it doesn't exist
-    _forceDirectedLayoutController ??= ForceDirectedLayoutController(
+
+  /// Tidies the layout of [locations] (see [tidyLayout]): nodes glide to
+  /// their new places, or jump there when [animate] is false, and are saved
+  /// in one batch. Completes with the previous positions, for undo.
+  Future<Map<String, Offset>> tidy(List<Location> locations,
+      {bool animate = true}) {
+    final placed = locations.where((l) => positions.containsKey(l.id)).toList();
+    return moveNodesTo(tidyLayout(placed, positions), animate: animate);
+  }
+
+  /// Moves nodes to [targets] (ids without a node are ignored), gliding
+  /// unless [animate] is false, then saves them in one batch. A move still
+  /// running is landed first. Completes with the positions the nodes had
+  /// before, once the nodes arrive (or the move is cut short).
+  Future<Map<String, Offset>> moveNodesTo(Map<String, Offset> targets,
+      {bool animate = true}) async {
+    _finishArrangement();
+
+    final to = {
+      for (final e in targets.entries)
+        if (positions.containsKey(e.key)) e.key: e.value,
+    };
+    final from = {for (final id in to.keys) id: positions[id]!};
+    if (to.isEmpty) return from;
+
+    if (!animate) {
+      positions.addAll(to);
+      _commit(to);
+      notifyListeners();
+      return from;
+    }
+
+    final animation = AnimationController(
       vsync: _tickerProvider,
-      repulsionStrength: 20000.0, // Doubled repulsion for more separation
-      attractionStrength: 0.2, // Reduced attraction for less clustering
-      damping: 0.9, // Increased damping for smoother movement
-      maxVelocity: 100.0, // Increased max velocity for more dynamic movement
-      minEnergyThreshold: 1.0, // Increased threshold to allow settling
-      minNodeDistance: 250.0, // Increased minimum distance between nodes
-      maxSimulationTime: 10.0, // Maximum simulation time in seconds
-      onSimulationStateChanged: _handleSimulationStateChanged,
+      duration: const Duration(milliseconds: 700),
     );
-    
-    // Initialize with current locations and positions
-    _forceDirectedLayoutController!.initialize(locations, nodePositionsByLocationId);
-    
-    // Start the simulation
-    _forceDirectedLayoutController!.startSimulation();
-  }
-  
-  /// Generates a random position for a node
-  Offset _generateRandomPosition() {
-    // Generate a random position within the fixed-size background
-    // The background is 2000x2000 with (0,0) at the center, so valid range is ±1000
-    final random = math.Random();
-    
-    // Use a larger range for initial positions to spread nodes out more
-    // This helps prevent overlapping nodes
-    final radius = 800.0; // Increased radius for better initial spacing
-    
-    // Use a minimum distance from center to avoid clustering in the middle
-    final minDistance = 200.0;
-    
-    // Generate a random angle
-    final angle = random.nextDouble() * 2 * math.pi;
-    
-    // Generate a random distance from the center, but ensure it's at least minDistance
-    final distance = minDistance + random.nextDouble() * (radius - minDistance);
-    
-    // Convert polar coordinates to Cartesian coordinates
-    final x = distance * math.cos(angle);
-    final y = distance * math.sin(angle);
-    
-    return Offset(x, y);
-  }
-  
-  /// Toggles auto-arrange mode
-  void toggleAutoArrange() {
-    autoArrangeEnabled = !autoArrangeEnabled;
-    
-    if (autoArrangeEnabled) {
-      // When enabling auto-arrange, use force-directed layout
-      
-      // Get locations from the game if available
-      List<Location> locations = [];
-      if (game != null && game!.locations.isNotEmpty) {
-        // Use the actual locations from the game
-        locations = game!.locations;
-      } else {
-        // If game is not available or has no locations, create dummy locations
-        // This is a fallback for testing or when the game is not properly initialized
-        for (final entry in nodeMap.entries) {
-          final locationId = entry.key;
-          final segment = LocationSegment.core; // Default to core segment
-          final location = Location(
-            id: locationId,
-            name: 'Location $locationId',
-            segment: segment,
-          );
-          locations.add(location);
-        }
+    final curve = CurvedAnimation(parent: animation, curve: Curves.easeInOutCubic);
+    final arrangement = _arrangement = _Arrangement(animation, to);
+    animation.addListener(() {
+      for (final id in to.keys) {
+        positions[id] = Offset.lerp(from[id], to[id], curve.value)!;
       }
-      
-      // Save current positions before starting force-directed layout
-      // This ensures that if the simulation is stopped, we have the current positions saved
-      for (final entry in nodePositionsByLocationId.entries) {
-        _pendingSavePositions[entry.key] = entry.value;
-      }
-      
-      // Initialize and start force-directed layout
-      _initializeForceDirectedLayout(locations);
-      
-      // Use more iterations for better layout
-      algorithm = FruchtermanReingoldAlgorithm(FruchtermanReingoldConfiguration(iterations: 1000));
+      notifyListeners();
+    });
+
+    try {
+      await animation.forward().orCancel;
+    } on TickerCanceled {
+      // Cut short: _finishArrangement has already landed the nodes.
+    }
+    if (identical(_arrangement, arrangement)) _finishArrangement();
+    return from;
+  }
+
+  /// Lands a running [moveNodesTo] at its targets and saves them.
+  void _finishArrangement({bool duringBuild = false}) {
+    final arrangement = _arrangement;
+    if (arrangement == null) return;
+    _arrangement = null;
+    arrangement.animation.dispose();
+    positions.addAll(arrangement.targets);
+    if (duringBuild) {
+      // Saving notifies the GameProvider, which isn't allowed mid-build.
+      _updateGameLocations(arrangement.targets);
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _reportMoved(arrangement.targets));
     } else {
-      // When disabling auto-arrange, stop the force-directed layout
-      if (_forceDirectedLayoutController != null) {
-        _forceDirectedLayoutController!.stopSimulation();
-      }
-      
-      // Use fewer iterations to avoid major changes
-      algorithm = FruchtermanReingoldAlgorithm(FruchtermanReingoldConfiguration(iterations: 100));
+      _commit(arrangement.targets);
+      if (!_disposed) notifyListeners();
     }
   }
-  
-  /// Resets the zoom level
-  void resetZoom() {
-    scale = 1.0;
-    transformationController.value = Matrix4.identity();
-    if (onScaleChanged != null) {
-      onScaleChanged!(scale);
-    }
+
+  /// Writes [moved] onto the game's locations and saves it.
+  void _commit(Map<String, Offset> moved) {
+    _updateGameLocations(moved);
+    _reportMoved(moved);
   }
-  
+
   /// Fits the graph to the screen
   void fitToScreen(BuildContext context, Size size, List<Location> locations) {
-    // Early return if size is invalid
-    if (size.width <= 0 || size.height <= 0) {
-      return;
-    }
-    
-    // Early return if no locations
-    if (locations.isEmpty) {
-      return;
-    }
-    
-    // Only arrange nodes that don't have saved positions
-    // This preserves the positions of nodes that have been manually positioned
-    _arrangeNodesInCircle(locations, preserveSavedPositions: true);
-    
-    // Calculate the bounds of all nodes
-    double minX = double.infinity;
-    double minY = double.infinity;
-    double maxX = -double.infinity;
-    double maxY = -double.infinity;
-    
-    // Use the actual node positions to calculate the bounds
-    int validPositions = 0;
-    for (final location in locations) {
-      final position = nodePositionsByLocationId[location.id];
-      if (position != null) {
-        minX = math.min(minX, position.dx);
-        minY = math.min(minY, position.dy);
-        maxX = math.max(maxX, position.dx);
-        maxY = math.max(maxY, position.dy);
-        validPositions++;
-      }
-    }
-    
-    // If no valid positions were found, use default values
-    if (validPositions == 0) {
-      minX = -500;
-      minY = -500;
-      maxX = 500;
-      maxY = 500;
-    }
-    
-    // Add some padding
-    final paddingX = (maxX - minX) * 0.2; // 20% padding
-    final paddingY = (maxY - minY) * 0.2; // 20% padding
-    
-    minX -= paddingX;
-    minY -= paddingY;
-    maxX += paddingX;
-    maxY += paddingY;
-    
-    // Calculate the scale needed to fit the graph in the container
-    final graphWidth = maxX - minX;
-    final graphHeight = maxY - minY;
-    
-    if (graphWidth > 0 && graphHeight > 0) {
-      final scaleX = size.width / graphWidth;
-      final scaleY = size.height / graphHeight;
-      
-      // Ensure we have a valid scaleY (handle case where height is very small)
-      final effectiveScaleY = graphHeight < 1.0 ? scaleX : scaleY;
-      
-      scale = math.min(scaleX, effectiveScaleY) * 0.9; // 90% to add some padding
-      
-      // Calculate the center of the graph
-      final centerX = (minX + maxX) / 2;
-      final centerY = (minY + maxY) / 2;
-      
-      // Convert to the adjusted coordinate system (adding halfSize)
-      const double halfSize = 1000.0; // Half of the background size
-      final adjustedCenterX = centerX + halfSize;
-      final adjustedCenterY = centerY + halfSize;
-      
-      // Calculate the translation needed to center the graph
-      final tx = size.width / 2 - adjustedCenterX * scale;
-      final ty = size.height / 2 - adjustedCenterY * scale;
-      
-      // Create a matrix with translation and scale
-      final matrix = Matrix4.identity();
-      matrix.setEntry(0, 3, tx); // Translation X
-      matrix.setEntry(1, 3, ty); // Translation Y
-      matrix.setEntry(0, 0, scale); // Scale X
-      matrix.setEntry(1, 1, scale); // Scale Y
-      matrix.setEntry(2, 2, 1.0); // Scale Z
-      
-      // Apply the transformation in a post-frame callback to ensure it happens after layout
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        transformationController.value = matrix;
-        
-        if (onScaleChanged != null) {
-          onScaleChanged!(scale);
-        }
-      });
-    }
-  }
-  
-  /// Focuses on a specific location
-  void focusOnLocation(String locationId, BuildContext context, Size size) {
-    // Early return if size is invalid
-    if (size.width <= 0 || size.height <= 0) {
-      return;
-    }
-    
-    final node = nodeMap[locationId];
-    if (node == null) {
-      return;
-    }
-    
-    // Get the node position immediately to avoid timing issues
-    final position = _getNodePosition(node);
-    if (position == null) {
-      return;
-    }
-    
-    // For the fixed-size background (2000x2000), we need to adjust the position
-    // The background is centered at (0,0), so we need to add 1000 to each coordinate
-    // to get the position relative to the top-left corner of the background
-    const double halfSize = 1000.0;
-    
-    // Create a transformation matrix that centers on the node
-    // We need to account for the fixed-size background and the node's position within it
-    final matrix = Matrix4.identity()
-      ..translate(
-        size.width / 2 - (position.dx + halfSize) * scale, 
-        size.height / 2 - (position.dy + halfSize) * scale
-      )
-      ..scale(scale, scale);
-    
-    // Apply the transformation in a post-frame callback to ensure it happens after layout
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (size.width <= 0 || size.height <= 0 || locations.isEmpty) return;
+
+    final rects = locations
+        .map((l) => positions[l.id])
+        .whereType<Offset>()
+        .map((p) => p & const Size.square(LocationGraphStyle.nodeSize));
+    if (rects.isEmpty) return;
+    var bounds = rects.reduce((a, b) => a.expandToInclude(b));
+
+    // Keep a lone node (or a tight cluster) from being zoomed right in.
+    const minSpan = 400.0;
+    bounds = Rect.fromCenter(
+      center: bounds.center,
+      width: math.max(bounds.width * 1.2, minSpan),
+      height: math.max(bounds.height * 1.2, minSpan),
+    );
+
+    final newScale =
+        (math.min(size.width / bounds.width, size.height / bounds.height) * 0.9)
+            .clamp(minScale, maxScale);
+    final centre = bounds.center.translate(
+      LocationGraphStyle.canvasHalf,
+      LocationGraphStyle.canvasHalf,
+    );
+    final matrix = _viewMatrix(size, centre, newScale);
+
+    _afterFrame(() {
       transformationController.value = matrix;
+      onScaleChanged?.call(newScale);
     });
   }
-  
-  /// Updates the position of a node
-  void updateNodePosition(String locationId, double x, double y) {
-    // If auto-arrange is enabled and force-directed layout is active,
-    // apply a force instead of directly updating the position
-    if (autoArrangeEnabled && _forceDirectedLayoutController != null && _forceDirectedLayoutController!.isSimulating) {
-      // Calculate force based on the drag delta
-      final force = Offset(x, y) * 50.0; // Increased scale for more dramatic effect
-      
-      // Apply force to the node
-      _forceDirectedLayoutController!.applyRepulsiveForce(locationId, force);
-      
-      // Update positions from force-directed layout
-      final positions = _forceDirectedLayoutController!.getNodePositions();
-      for (final entry in positions.entries) {
-        final node = nodeMap[entry.key];
-        if (node != null) {
-          nodePositions[node] = entry.value;
-          nodePositionsByLocationId[entry.key] = entry.value;
-        }
-      }
-    } else {
-      // Traditional direct position update
-      final node = nodeMap[locationId];
-      if (node == null) return;
-      
-      final position = _getNodePosition(node);
-      if (position == null) return;
-      
-      // Update the position
-      final newX = position.dx + x / scale;
-      final newY = position.dy + y / scale;
-      
-      // Enforce boundaries to keep nodes within the fixed-size background
-      // The background is 2000x2000 with (0,0) at the center, so valid range is ±1000
-      final boundedX = math.max(-950.0, math.min(950.0, newX));
-      final boundedY = math.max(-950.0, math.min(950.0, newY));
-      
-      // Store the new position
-      nodePositions[node] = Offset(boundedX, boundedY);
-      nodePositionsByLocationId[locationId] = Offset(boundedX, boundedY);
-      
-      // Notify the callback
-      if (onLocationMoved != null) {
-        onLocationMoved!(locationId, boundedX, boundedY);
-      }
-    }
-  }
-  
-  /// Updates the scale of the graph
-  void updateScale(double newScale) {
-    // Allow a wider range of zoom levels (0.1 to 3.0)
-    // This helps users see nodes that are far apart (zoom out)
-    // or examine details of specific areas (zoom in)
-    scale = math.max(0.1, math.min(3.0, newScale));
-    
-    final matrix = transformationController.value.clone()
-      ..setEntry(0, 0, scale)
-      ..setEntry(1, 1, scale);
-    transformationController.value = matrix;
-    
-    if (onScaleChanged != null) {
-      onScaleChanged!(scale);
-    }
-  }
-  
-  /// Gets the position of a node
-  Offset? _getNodePosition(Node node) {
-    try {
-      // Simply return the position from the nodePositions map
-      // This map is populated in the buildGraph method
-      final position = nodePositions[node];
-      
-      // If we don't have a position for this node, generate a random one
-      if (position == null) {
-        final newPosition = _generateRandomPosition();
-        nodePositions[node] = newPosition;
-        
-        // Also store by location ID for the edge painter
-        final locationId = node.key!.value as String;
-        nodePositionsByLocationId[locationId] = newPosition;
-        
-        return newPosition;
-      }
-      
-      return position;
-    } catch (e) {
-      return null;
-    }
-  }
-  
-  /// Determines the color for an edge based on the segments of the connected locations.
-  Color _getEdgeColor(LocationSegment sourceSegment, LocationSegment targetSegment) {
-    // If both locations are in the same segment, use that segment's color
-    if (sourceSegment == targetSegment) {
-      return _getSegmentEdgeColor(sourceSegment);
-    }
-    
-    // If they're in different segments, blend the colors
-    final sourceColor = _getSegmentEdgeColor(sourceSegment);
-    final targetColor = _getSegmentEdgeColor(targetSegment);
-    
-    // Create a blend of the two colors
-    return Color.lerp(sourceColor, targetColor, 0.5)!;
-  }
-  
-  /// Gets a color for a segment that's suitable for edges (may be different from node colors).
-  Color _getSegmentEdgeColor(LocationSegment segment) {
-    switch (segment) {
-      case LocationSegment.core:
-        return Colors.green.shade400.withAlpha(204); // 0.8 * 255 = 204
-      case LocationSegment.corpNet:
-        return Colors.yellow.shade600.withAlpha(204); // 0.8 * 255 = 204
-      case LocationSegment.govNet:
-        return Colors.blue.shade300.withAlpha(204); // 0.8 * 255 = 204, Using blue instead of grey for better visibility
-      case LocationSegment.darkNet:
-        return Colors.purple.shade300.withAlpha(204); // 0.8 * 255 = 204, Using purple instead of black for better visibility
-    }
-  }
-  
-  /// Checks if a location is the rig location
-  bool isRigLocation(String locationId) {
-    if (game?.rigLocation == null) return false;
-    return game!.rigLocation!.id == locationId;
-  }
-  
-  /// Arranges nodes in a circle
-  void _arrangeNodesInCircle(List<Location> locations, {bool preserveSavedPositions = false}) {
-    if (locations.isEmpty) return;
-    
-    // If preserveSavedPositions is true, filter out locations that already have saved positions
-    List<Location> locationsToArrange;
-    if (preserveSavedPositions) {
-      locationsToArrange = locations.where((location) => location.x == null || location.y == null).toList();
-      if (locationsToArrange.isEmpty) {
-        return; // No need to arrange any nodes
-      }
-    } else {
-      locationsToArrange = List.from(locations);
-    }
-    
-    final moved = <String, Offset>{};
 
-    // Group locations by segment
-    final Map<LocationSegment, List<Location>> locationsBySegment = {};
-    for (final location in locationsToArrange) {
-      if (!locationsBySegment.containsKey(location.segment)) {
-        locationsBySegment[location.segment] = [];
-      }
-      locationsBySegment[location.segment]!.add(location);
-    }
-    
-    // Calculate the radius based on the number of locations
-    // Ensure the radius is not too large for the fixed-size background (2000x2000)
-    // The maximum safe radius is around 800 to keep nodes within the background
-    final calculatedRadius = math.min(800.0, math.max(300.0, locations.length * 30.0));
-    
-    // Position each segment's locations in a circle
-    double segmentStartAngle = 0.0;
-    final segmentCount = locationsBySegment.length;
-    
-    // Add some spacing between segments
-    const double segmentSpacing = 0.2; // radians
-    
-    locationsBySegment.forEach((segment, segmentLocations) {
-      // Calculate the angle for this segment, leaving some space between segments
-      final segmentAngle = (2 * math.pi - segmentSpacing * segmentCount) / segmentCount;
-      
-      // Calculate the angle for each location, ensuring minimum spacing
-      final minLocationSpacing = 0.3; // minimum radians between locations
-      final calculatedLocationAngle = segmentAngle / math.max(1, segmentLocations.length);
-      final locationAngle = math.max(calculatedLocationAngle, minLocationSpacing);
-      
-      for (int i = 0; i < segmentLocations.length; i++) {
-        final location = segmentLocations[i];
-        final node = nodeMap[location.id];
-        if (node == null) continue;
-        
-        // Calculate position on the circle
-        // Use a spiral layout if there are too many nodes to fit in the segment
-        double angle;
-        double radius;
-        
-        if (locationAngle * segmentLocations.length > segmentAngle) {
-          // Use a spiral layout for this segment
-          angle = segmentStartAngle + (i * segmentAngle / segmentLocations.length);
-          // Increase radius slightly for each node to create a spiral effect
-          radius = calculatedRadius * (0.7 + 0.3 * i / segmentLocations.length);
-        } else {
-          // Use a regular circle layout
-          angle = segmentStartAngle + i * locationAngle;
-          radius = calculatedRadius;
-        }
-        
-        final x = radius * math.cos(angle);
-        final y = radius * math.sin(angle);
-        
-        // Ensure the position is within the bounds of the fixed-size background
-        final boundedX = math.max(-950.0, math.min(950.0, x));
-        final boundedY = math.max(-950.0, math.min(950.0, y));
-        
-        // Store the position
-        final position = Offset(boundedX, boundedY);
-        nodePositions[node] = position;
-        nodePositionsByLocationId[location.id] = position;
-        
-        // Remember positions that changed, to save them below.
-        if (location.x != boundedX || location.y != boundedY) {
-          moved[location.id] = position;
-        }
-      }
-      
-      segmentStartAngle += segmentAngle;
-    });
-
-    // This runs while the graph widget is being built (initState), when
-    // saving (which notifies the GameProvider) is not allowed; report the
-    // new positions after the frame instead.
-    final callback = onLocationMoved;
-    if (callback != null && moved.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        moved.forEach((id, position) => callback(id, position.dx, position.dy));
-      });
-    }
-  }
-  
-  /// Flag to track if a drag operation is in progress
-  bool _isDragging = false;
-
-  /// Set whether a drag operation is in progress
-  void setDragInProgress(bool inProgress) {
-    _isDragging = inProgress;
-  }
-  
-  /// Check if a drag operation is in progress
-  bool get isDragging => _isDragging;
-  
-  /// Updates the position of a node without saving to the game state
-  void updateNodePositionWithoutSaving(String locationId, double x, double y) {
-    final node = nodeMap[locationId];
-    if (node == null) return;
-    
-    final position = _getNodePosition(node);
+  /// Centres the view on a location, keeping the zoom level.
+  void focusOnLocation(String locationId, BuildContext context, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final position = positions[locationId];
     if (position == null) return;
-    
-    // Update the position
-    final newX = position.dx + x / scale;
-    final newY = position.dy + y / scale;
-    
-    // Enforce boundaries to keep nodes within the fixed-size background
-    final boundedX = math.max(-950.0, math.min(950.0, newX));
-    final boundedY = math.max(-950.0, math.min(950.0, newY));
-    
-    // Store the new position locally
-    nodePositions[node] = Offset(boundedX, boundedY);
-    nodePositionsByLocationId[locationId] = Offset(boundedX, boundedY);
-    
-    // Store in pending save positions
-    _pendingSavePositions[locationId] = Offset(boundedX, boundedY);
+
+    final matrix = _viewMatrix(
+      size,
+      LocationGraphStyle.nodeCentreOnCanvas(position),
+      scale,
+    );
+    _afterFrame(() => transformationController.value = matrix);
   }
-  
-  /// Save all pending position changes to the game state
+
+  /// A view transform that shows canvas point [centre] in the middle of a
+  /// viewport of [size], zoomed to [scale]. InteractiveViewer scales all
+  /// three axes and reads its zoom with getMaxScaleOnAxis, so z is scaled
+  /// too.
+  static Matrix4 _viewMatrix(Size size, Offset centre, double scale) {
+    return Matrix4.identity()
+      ..setEntry(0, 0, scale)
+      ..setEntry(1, 1, scale)
+      ..setEntry(2, 2, scale)
+      ..setEntry(0, 3, size.width / 2 - centre.dx * scale)
+      ..setEntry(1, 3, size.height / 2 - centre.dy * scale);
+  }
+
+  /// Zooms by [factor] around the centre of the visible area, keeping the
+  /// result between [minScale] and [maxScale].
+  void zoomBy(double factor, Size viewportSize) {
+    final current = scale;
+    if (current <= 0) return;
+    final target = (current * factor).clamp(minScale, maxScale);
+    final step = target / current;
+    if (step == 1.0) return;
+
+    final focal = viewportSize.center(Offset.zero);
+    final zoom = Matrix4.translationValues(focal.dx, focal.dy, 0)
+      ..multiply(Matrix4.diagonal3Values(step, step, step))
+      ..multiply(Matrix4.translationValues(-focal.dx, -focal.dy, 0));
+    transformationController.value =
+        zoom..multiply(transformationController.value);
+
+    onScaleChanged?.call(target);
+  }
+
+  /// Checks if a location is the rig location
+  bool isRigLocation(String locationId) =>
+      game?.rigLocation?.id == locationId;
+
+  /// Moves a node by [delta] (graph units) without saving; call
+  /// [saveCurrentPositions] when the drag ends.
+  void moveNodeBy(String locationId, Offset delta) {
+    // Grabbing a node mid-glide lands the glide first.
+    _finishArrangement();
+    final position = positions[locationId];
+    if (position == null) return;
+    final moved = LocationGraphStyle.clampPosition(position + delta);
+    positions[locationId] = moved;
+    _pendingSavePositions[locationId] = moved;
+    notifyListeners();
+  }
+
+  /// Saves positions changed by dragging, in one batch.
   void saveCurrentPositions() {
     if (_pendingSavePositions.isEmpty) return;
-    
-    // First, directly update the Location objects in the game
-    if (game != null) {
-      for (final entry in _pendingSavePositions.entries) {
-        final locationId = entry.key;
-        final position = entry.value;
-        
-        try {
-          // Find the location in the game
-          final location = game!.locations.firstWhere(
-            (loc) => loc.id == locationId,
-          );
-          
-          // Update the location's position directly
-          location.x = position.dx;
-          location.y = position.dy;
-        } catch (_) {
-          // Location not found in list; skip position update
-        }
-      }
-    }
-    
-    // Then notify callbacks for all pending positions
-    for (final entry in _pendingSavePositions.entries) {
-      final locationId = entry.key;
-      final position = entry.value;
-      
-      if (onLocationMoved != null) {
-        onLocationMoved!(locationId, position.dx, position.dy);
-      }
-    }
-    
-    // Clear pending positions
+    final moved = Map<String, Offset>.of(_pendingSavePositions);
     _pendingSavePositions.clear();
+    _commit(moved);
   }
-  
-  /// Applies a repulsive force from a specific node
-  void applyRepulsiveForce(String locationId, Offset force) {
-    if (_forceDirectedLayoutController != null && _forceDirectedLayoutController!.isSimulating) {
-      _forceDirectedLayoutController!.applyRepulsiveForce(locationId, force);
+
+  /// Writes positions straight onto the game's Location objects, so the
+  /// graph agrees with them even before the save lands.
+  void _updateGameLocations(Map<String, Offset> moved) {
+    final locations = game?.locations;
+    if (locations == null) return;
+    moved.forEach((id, position) {
+      final location = locations.firstWhereOrNull((l) => l.id == id);
+      location?.updatePosition(position.dx, position.dy);
+    });
+  }
+
+  /// Reports moved locations: in one batch when [onLocationsMoved] is set,
+  /// otherwise one [onLocationMoved] call each.
+  void _reportMoved(Map<String, Offset> moved) {
+    if (moved.isEmpty) return;
+    final batch = onLocationsMoved;
+    if (batch != null) {
+      batch(moved);
+      return;
     }
+    final single = onLocationMoved;
+    if (single == null) return;
+    moved.forEach((id, position) => single(id, position.dx, position.dy));
   }
-  
-  /// Checks if the force-directed layout simulation is running
-  bool get isSimulationRunning => 
-      _forceDirectedLayoutController != null && _forceDirectedLayoutController!.isSimulating;
-  
-  /// Disables saving during animation
-  void disableSaving() {
-    _savingDisabled = true;
-  }
-  
-  /// Enables saving and triggers a save of current positions
-  void enableSaving() {
-    _savingDisabled = false;
-    
-    // Create a copy of positions before saving to avoid race conditions
-    Map<String, Offset> positionsToSave = Map.from(_pendingSavePositions);
-    
-    // Ensure all current positions are in the positions to save map
-    if (_forceDirectedLayoutController != null) {
-      final positions = _forceDirectedLayoutController!.getNodePositions();
-      for (final entry in positions.entries) {
-        positionsToSave[entry.key] = entry.value;
+
+  /// Places locations that have no position yet on a circle, grouped by
+  /// segment, and saves those positions after the frame (this runs while
+  /// the graph widget builds, when saving may not notify listeners).
+  void _placeUnplacedOnCircle(List<Location> locations) {
+    final unplaced =
+        locations.where((l) => !positions.containsKey(l.id)).toList();
+    if (unplaced.isEmpty) return;
+
+    final bySegment = <LocationSegment, List<Location>>{};
+    for (final location in unplaced) {
+      bySegment.putIfAbsent(location.segment, () => []).add(location);
+    }
+
+    final radius = math.min(800.0, math.max(300.0, locations.length * 30.0));
+    const segmentSpacing = 0.2; // radians between segments
+    const minLocationSpacing = 0.3; // radians between locations
+    final segmentAngle =
+        (2 * math.pi - segmentSpacing * bySegment.length) / bySegment.length;
+
+    final moved = <String, Offset>{};
+    var segmentStart = 0.0;
+    for (final segmentLocations in bySegment.values) {
+      final count = segmentLocations.length;
+      final step = math.max(segmentAngle / count, minLocationSpacing);
+      final spiral = step * count > segmentAngle;
+
+      for (var i = 0; i < count; i++) {
+        // Spiral outwards when the segment's arc is too crowded.
+        final angle = spiral
+            ? segmentStart + i * segmentAngle / count
+            : segmentStart + i * step;
+        final r = spiral ? radius * (0.7 + 0.3 * i / count) : radius;
+        final position = LocationGraphStyle.clampPosition(
+          Offset(r * math.cos(angle), r * math.sin(angle)),
+        );
+        positions[segmentLocations[i].id] = position;
+        moved[segmentLocations[i].id] = position;
       }
+      segmentStart += segmentAngle;
     }
-    
-    // Save all current positions
-    if (positionsToSave.isNotEmpty) {
-      
-      // Update _pendingSavePositions with our copy
-      _pendingSavePositions.clear();
-      _pendingSavePositions.addAll(positionsToSave);
-      
-      // Save positions
-      saveCurrentPositions();
-      
-      // Force a game save to ensure positions are persisted to the database
-      if (game != null && onLocationMoved != null && game!.locations.isNotEmpty) {
-        // Find any location to use for triggering a save
-        final location = game!.locations.first;
-        // This will trigger the GameProvider to save the game to SharedPreferences
-        onLocationMoved!(location.id, location.x ?? 0, location.y ?? 0);
-      }
-    }
+
+    // Saving still matters if the map closed meanwhile, so no _afterFrame.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reportMoved(moved));
   }
-  
-  /// Updates node positions from the force-directed layout
-  void updatePositionsFromForceDirectedLayout() {
-    if (_forceDirectedLayoutController == null || !_forceDirectedLayoutController!.isSimulating) return;
-    
-    // Get current positions from force-directed layout
-    final positions = _forceDirectedLayoutController!.getNodePositions();
-    
-    // Update positions in the graph controller
-    for (final entry in positions.entries) {
-      final node = nodeMap[entry.key];
-      if (node != null) {
-        nodePositions[node] = entry.value;
-        nodePositionsByLocationId[entry.key] = entry.value;
-        
-        // Store in pending save positions
-        _pendingSavePositions[entry.key] = entry.value;
-        
-        // Also update the Location objects directly if game is available
-        if (game != null && !_savingDisabled) {
-          try {
-            final location = game!.locations.firstWhere(
-              (loc) => loc.id == entry.key,
-            );
-            
-            // Update the location's position directly
-            location.x = entry.value.dx;
-            location.y = entry.value.dy;
-          } catch (e) {
-            // Ignore if location not found
-          }
-        }
-      }
-    }
-    
-    // Only save positions to the game if saving is not disabled
-    if (!_savingDisabled && onLocationMoved != null) {
-      // We'll save all positions at once when animation stops
-      // This is handled by enableSaving()
-    }
-  }
-  
-  /// Handles simulation state changes from the force-directed layout controller
-  void _handleSimulationStateChanged(bool isSimulating) {
-    if (isSimulating) {
-      // Disable saving when simulation starts
-      disableSaving();
-    } else {
-      // Enable saving when simulation stops
-      enableSaving();
-    }
-  }
-  
-  /// Disposes of resources
+
+  @override
   void dispose() {
+    // A glide cut short by closing the map still saves where it was going.
+    _finishArrangement();
+    _disposed = true;
     transformationController.dispose();
-    _forceDirectedLayoutController?.dispose();
+    super.dispose();
   }
 }
 
-// Extension method for Algorithm to get node position
-extension AlgorithmExtension on Algorithm {
-  Offset? getNodePosition(Node node) {
-    try {
-      return null;
-    } catch (e) {
-      return null;
-    }
-  }
+/// A [LocationGraphController.moveNodesTo] in progress.
+class _Arrangement {
+  final AnimationController animation;
+  final Map<String, Offset> targets;
+
+  _Arrangement(this.animation, this.targets);
 }

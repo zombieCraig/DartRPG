@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show AppLifecycleListener;
+import 'package:flutter/widgets.dart' show AppLifecycleListener, Offset;
 import 'package:collection/collection.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
@@ -838,6 +838,27 @@ class GameProvider extends ChangeNotifier with ClockOperationsMixin, CombatOpera
       );
       rethrow;
     }
+  }
+
+  /// Updates several location positions at once with a single save.
+  /// Unknown location ids are skipped.
+  Future<void> updateLocationPositions(Map<String, Offset> positions) async {
+    if (_currentGame == null) {
+      throw Exception('No game selected');
+    }
+    if (positions.isEmpty) return;
+
+    var changed = false;
+    for (final location in _currentGame!.locations) {
+      final position = positions[location.id];
+      if (position == null) continue;
+      location.updatePosition(position.dx, position.dy);
+      changed = true;
+    }
+    if (!changed) return;
+
+    notifyListeners();
+    await _saveCurrentGame();
   }
 
   // Update location scale

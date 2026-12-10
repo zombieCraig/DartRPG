@@ -182,6 +182,32 @@ void main() {
       });
     });
     
+    group('updateLocationPositions', () {
+      test('moves several locations with one notification', () async {
+        final a = await gameProvider.createLocation('A');
+        final b = await gameProvider.createLocation('B');
+        var notifications = 0;
+        gameProvider.addListener(() => notifications++);
+
+        await gameProvider.updateLocationPositions({
+          a.id: const Offset(1, 2),
+          b.id: const Offset(-3, 4),
+          'non-existent': const Offset(9, 9),
+        });
+
+        expect((a.x, a.y), equals((1.0, 2.0)));
+        expect((b.x, b.y), equals((-3.0, 4.0)));
+        expect(notifications, equals(1));
+      });
+
+      test('does nothing for an empty map', () async {
+        var notifications = 0;
+        gameProvider.addListener(() => notifications++);
+        await gameProvider.updateLocationPositions({});
+        expect(notifications, equals(0));
+      });
+    });
+
     group('updateLocationScale', () {
       late Location location;
       

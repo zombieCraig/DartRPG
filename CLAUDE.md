@@ -45,13 +45,14 @@ flutter build windows
 
 ### State Management: Provider Pattern
 
-The app uses `provider` with `ChangeNotifier`. Five providers are registered in `main.dart` via `MultiProvider`:
+The app uses `provider` with `ChangeNotifier`. The main providers are registered in `main.dart` via `MultiProvider`:
 
 - **GameProvider** (`providers/game_provider.dart`) — Central provider managing all game state: games, characters, locations, quests, journal entries, sessions. Clock operations are provided via `ClockOperationsMixin` (`providers/clock_operations_mixin.dart`). Handles persistence via SharedPreferences/LocalStorage.
 - **DataswornProvider** (`providers/datasworn_provider.dart`) — Loads and provides access to Fe-Runners game data (moves, oracles, assets, truths) parsed from `assets/data/fe_runners.json`.
 - **SettingsProvider** (`providers/settings_provider.dart`) — Theme and app settings.
 - **ImageManagerProvider** (`providers/image_manager_provider.dart`) — Manages game images.
 - **AiImageProvider** (`providers/ai_image_provider.dart`) — AI image generation.
+- **AiTextProvider** (`providers/ai_text_provider.dart`) — Optional AI text (oracle interpretation, Sentient AI voice) via OpenRouter or any OpenAI-compatible chat server. Prompts live in `services/ai_text/story_prompts.dart`.
 
 ### Data Flow
 

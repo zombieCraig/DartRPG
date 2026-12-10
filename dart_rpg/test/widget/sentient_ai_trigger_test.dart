@@ -1,7 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'dart:convert';
+
+import 'package:dart_rpg/models/ai_config.dart';
 import 'package:dart_rpg/models/game.dart';
+import 'package:dart_rpg/providers/ai_text_provider.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:dart_rpg/providers/ai_config_provider.dart';
 import 'package:dart_rpg/providers/datasworn_provider.dart';
 import 'package:dart_rpg/providers/game_provider.dart';
@@ -70,8 +76,8 @@ void main() {
     game.aiConfig.sentientAiEnabled = true;
     game.aiConfig.sentientAiName = 'GHOST';
     final datasworn = DataswornProvider();
-    await tester.runAsync(
-        () => datasworn.loadDatasworn('assets/data/fe_runners.json'));
+    await tester
+        .runAsync(() => datasworn.loadDatasworn('assets/data/fe_runners.json'));
 
     String? outcome;
     await tester.pumpWidget(MultiProvider(
@@ -113,5 +119,90 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(outcome, contains('**AI Outcome:**'));
+  });
+
+  // With AI text set up the outcome is rolled inside the dialog, so the
+  // AI can speak before anything goes into the journal.
+  testWidgets('with AI text, the AI speaks before the outcome is added',
+      (tester) async {
+    game.aiConfig
+      ..sentientAiEnabled = true
+      ..sentientAiName = 'GHOST'
+      ..sentientAiPersona = 'Trickster - speaks in riddles'
+      ..aiTextEnabled = true
+      ..aiTextProvider = AiConfig.openRouterProvider
+      ..setAiApiKey(AiConfig.openRouterProvider, 'or-key');
+    final datasworn = DataswornProvider();
+    await tester
+        .runAsync(() => datasworn.loadDatasworn('assets/data/fe_runners.json'));
+
+    final requests = <http.Request>[];
+    String? outcome;
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<GameProvider>.value(value: gameProvider),
+        ChangeNotifierProvider<DataswornProvider>.value(value: datasworn),
+        ChangeNotifierProvider<AiConfigProvider>(
+            create: (_) => AiConfigProvider(gameProvider)),
+        ChangeNotifierProvider<AiTextProvider>(
+          create: (_) => AiTextProvider(
+            client: MockClient((request) async {
+              requests.add(request);
+              return http.Response(
+                  jsonEncode({
+                    'choices': [
+                      {
+                        'message': {
+                          'content': 'What is locked can still sing.'
+                        },
+                      },
+                    ],
+                  }),
+                  200);
+            }),
+          ),
+        ),
+      ],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => SentientAiDialog.handleTrigger(context,
+                  onOutcome: (text) => outcome = text),
+              child: const Text('roll'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('roll'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Positive Explorative'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(outcome, isNull, reason: 'nothing added until the player chooses');
+    expect(find.byType(SentientAiDialog), findsOneWidget);
+
+    final speak = find.text('Let GHOST speak');
+    await tester.ensureVisible(speak);
+    await tester.tap(speak);
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    final sent = jsonEncode(jsonDecode(requests.single.body)['messages']);
+    expect(sent, contains('GHOST'));
+    expect(sent, contains('Trickster - speaks in riddles'));
+    expect(sent, contains('Positive Explorative'));
+
+    await tester.ensureVisible(find.text('Use'));
+    await tester.tap(find.text('Use'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Add to Journal'));
+    await tester.tap(find.text('Add to Journal'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SentientAiDialog), findsNothing);
+    expect(outcome, contains('**AI Outcome:**'));
+    expect(outcome, contains('> **GHOST:** What is locked can still sing.'));
   });
 }

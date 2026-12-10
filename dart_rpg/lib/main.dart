@@ -7,6 +7,7 @@ import 'providers/ai_config_provider.dart';
 import 'providers/datasworn_provider.dart';
 import 'providers/image_manager_provider.dart';
 import 'providers/ai_image_provider.dart';
+import 'providers/ai_text_provider.dart';
 import 'screens/game_selection_screen.dart';
 import 'utils/logging_service.dart';
 import 'widgets/common/legacy_material_bridge.dart';
@@ -47,6 +48,7 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => DataswornProvider()),
         ChangeNotifierProvider(create: (_) => ImageManagerProvider()..loadImages()),
         ChangeNotifierProvider(create: (_) => AiImageProvider()),
+        ChangeNotifierProvider(create: (_) => AiTextProvider()),
       ],
       child: Builder(
         builder: (context) {

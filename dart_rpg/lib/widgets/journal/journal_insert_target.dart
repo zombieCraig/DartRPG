@@ -11,7 +11,11 @@ class JournalInsertTarget {
     required this.insertText,
     required this.addOracleRoll,
     required this.isActive,
+    this.currentText,
   });
+
+  /// The entry's text as typed so far, for AI context.
+  final String Function()? currentText;
 
   /// Inserts text at the editor's cursor.
   final void Function(String text) insertText;

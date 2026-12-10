@@ -204,6 +204,7 @@ class OracleDialog {
           return OracleResultView(
             table: table,
             oracleRoll: oracleRoll,
+            onInsertText: isEditing ? onInsertText : null,
             onClose: () {
               Navigator.pop(context);
             },

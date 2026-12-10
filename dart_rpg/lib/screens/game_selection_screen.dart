@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/game_summary.dart';
 import '../providers/game_provider.dart';
+import '../services/openrouter_auth.dart';
 import '../transitions/navigation_service.dart';
 import 'loading_screen.dart';
 import 'new_game_screen.dart';
@@ -11,6 +12,18 @@ import '../widgets/common/app_snackbar.dart';
 
 class GameSelectionScreen extends StatelessWidget {
   const GameSelectionScreen({super.key});
+
+  /// Reports the result of an OpenRouter sign-in the page returned from.
+  void _showSignInNotice(BuildContext context) {
+    final notice = OpenRouterAuth.pendingNotice;
+    if (notice == null) return;
+    OpenRouterAuth.pendingNotice = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      showAppSnackBar(context, notice,
+          type: notice.startsWith('Connected') ? SnackType.success : SnackType.error);
+    });
+  }
 
   Widget _buildHeader(BuildContext context) {
     return Column(
@@ -84,6 +97,7 @@ class GameSelectionScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    _showSignInNotice(context);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Select Game'),

@@ -101,11 +101,12 @@ void main() {
         sentientAiName: 'NEXUS',
         sentientAiPersona: 'sarcastic',
         aiImageGenerationEnabled: true,
-        aiImageProvider: 'minimax',
-        openaiModel: 'dall-e-3',
-        aiApiKeys: {'minimax': 'key123'},
-        aiArtisticDirections: {'minimax': 'neon cyberpunk'},
+        aiImageProvider: 'openrouter',
+        aiApiKeys: {'openrouter': 'key123'},
       );
+      game.aiConfig
+        ..imageModel = 'google/gemini-3.1-flash-image'
+        ..artisticDirection = 'neon cyberpunk';
 
       final restored = Game.fromJsonString(game.toJsonString());
 
@@ -113,11 +114,11 @@ void main() {
       expect(restored.aiConfig.sentientAiName, 'NEXUS');
       expect(restored.aiConfig.sentientAiPersona, 'sarcastic');
       expect(restored.aiConfig.aiImageGenerationEnabled, true);
-      expect(restored.aiConfig.aiImageProvider, 'minimax');
-      expect(restored.aiConfig.openaiModel, 'dall-e-3');
+      expect(restored.aiConfig.aiImageProvider, 'openrouter');
+      expect(restored.aiConfig.imageModel, 'google/gemini-3.1-flash-image');
       // API keys are never written to save files (see ApiKeyStore)
       expect(restored.aiConfig.aiApiKeys, isEmpty);
-      expect(restored.aiConfig.aiArtisticDirections['minimax'], 'neon cyberpunk');
+      expect(restored.aiConfig.artisticDirection, 'neon cyberpunk');
     });
 
     test('selected truths roundtrip', () {
